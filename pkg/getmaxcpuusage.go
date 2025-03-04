@@ -15,10 +15,6 @@ import (
 )
 
 func GetPodsMaxContainerCpuUsage(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string) (map[string]PodCpuInfo, error) {
-	//containermaxcpuusagemap := make(map[string]model.SampleValue, 0)
-	// get pods in the deployment
-	//var containercpuusagelist = make(map[string][]model.SampleValue)
-
 	eg, egctx := errgroup.WithContext(ctx)
 	eg.SetLimit(concurrentlimit)
 	podcpuinfomap := make(map[string]PodCpuInfo)
@@ -57,9 +53,7 @@ func GetPodsMaxContainerCpuUsage(v1api v1.API, clientset *kubernetes.Clientset, 
 							LimitCpu:   container.Resources.Limits.Cpu(),
 							CpuUsage:   cpuUsage,
 						}
-						//containermu.Lock()
-						//containercpuusagelist[container.Name] = append(containercpuusagelist[container.Name], cpuUsage)
-						//containermu.Unlock()
+
 					}
 					return nil
 				})
@@ -76,15 +70,6 @@ func GetPodsMaxContainerCpuUsage(v1api v1.API, clientset *kubernetes.Clientset, 
 		})
 
 	}
-	// sort the containercpuusagelist by cpu usage
-	//sort.Slice(containercpuusagelist, func(i, j int) bool {
-	//	for _, v := range containercpuusagelist {
-	//		if v[i] > v[j] {
-	//			return true
-	//		}
-	//	}
-	//	return false
-	//})
 
 	if err := eg.Wait(); err != nil {
 		return nil, err
@@ -99,20 +84,7 @@ func GetPodsMaxContainerCpuUsage(v1api v1.API, clientset *kubernetes.Clientset, 
 		podcpuinfo.ContainerMaxCpuUsageMap = containermaxcpuusage
 		podcpuinfomap[podname] = podcpuinfo
 	}
-	/*
-		for _, v := range containercpuusagelist {
-			sort.Slice(v, func(i, j int) bool {
-				return v[i] > v[j]
-			})
-		}
 
-		for k, v := range containercpuusagelist {
-			//log.Debug().Msgf("container %s max cpu usage is %f", k, v[0])
-			containermaxcpuusagemap[k] = v[0]
-
-		}
-	*/
-	//return containermaxcpuusagemap, nil
 	return podcpuinfomap, nil
 }
 

@@ -33,11 +33,6 @@ type NamespaceCpuInfo struct {
 	WastedCpu               float64
 }
 
-type ContainerCpuReqLimit struct {
-	RequestCpu *resource.Quantity
-	LimitCpu   *resource.Quantity
-}
-
 // depoyment or statefulset as the unit to calculate waste cpu
 type WasteCpuInfoUnit struct {
 	NamespaceName   string

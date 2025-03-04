@@ -1,32 +1,11 @@
 package pkg
 
 import (
-	//"fmt"
-	//"math"
+	"fmt"
 	"math"
 	"sort"
-	//"strconv"
-	//"strings"
-	"github.com/rs/zerolog/log"
 )
 
-/*
-	func CalcuateCpuWasteByNamespce(nscpuinfo NamespaceCpuInfo) float64 {
-		count := float64(0)
-		for _, deploymentcpuinfo := range nscpuinfo.DeploymentCpuInfoLists {
-			for _, containercpuinfo := range deploymentcpuinfo.ContainerCpuInfoLists {
-				count += float64(deploymentcpuinfo.PodsNumber) * CalcuateCpuWaste(containercpuinfo)
-			}
-		}
-		for _, statefulsetcpuinfo := range nscpuinfo.StateFulSetCpuInfoLists {
-			for _, containercpuinfo := range statefulsetcpuinfo.ContainerCpuInfoLists {
-				count += float64(statefulsetcpuinfo.PodsNumber) * CalcuateCpuWaste(containercpuinfo)
-			}
-
-		}
-		return count
-	}
-*/
 func CalcuateCpuWasteByNamespce(nscpuinfo NamespaceCpuInfo) float64 {
 	count := float64(0)
 	for _, deploymentcpuinfo := range nscpuinfo.DeploymentCpuInfoLists {
@@ -88,6 +67,14 @@ func GetSuggestedCpuRequest(podcpuinfo PodCpuInfo) map[string]float64 {
 	//return fmt.Sprintf("%dm", int64(math.Ceil(float64(containercpuinfo.MaxCpuUsage*1000))))
 }
 
+func GetHumanReadableCpuRequest(cpusuggestedcpureq map[string]float64) map[string]string {
+	humanreadablecpureq := make(map[string]string)
+	for containername, suggestedcpureq := range cpusuggestedcpureq {
+		humanreadablecpureq[containername] = fmt.Sprintf("%dm", int64(math.Ceil(suggestedcpureq*1000)))
+	}
+	return humanreadablecpureq
+}
+
 func GetSuggestedCpuLimit(podcpuinfo PodCpuInfo) map[string]float64 {
 	//suggestedcpurequest := GetSuggestedCpuRequest(podcpuinfo)
 	//suggestedcpulimit := make(map[string]string)
@@ -100,7 +87,7 @@ func GetSuggestedCpuLimit(podcpuinfo PodCpuInfo) map[string]float64 {
 		if onehundredtimescpurequest >= 24 {
 			onehundredtimescpurequest = 24
 		}
-		log.Debug().Msgf("the original suggested cpu request is %f,one hundred times cpu request is %f", suggestedcpurequest, onehundredtimescpurequest)
+		//log.Debug().Msgf("the original suggested cpu request is %f,one hundred times cpu request is %f", suggestedcpurequest, onehundredtimescpurequest)
 		if int64(onehundredtimescpurequest) > containercpuinfo.LimitCpu.Value() {
 			// convert the onehundredtimescpurequest to string like the limit cpu
 			suggestedcpulimitmap[containername] = math.Ceil(onehundredtimescpurequest)
@@ -111,16 +98,6 @@ func GetSuggestedCpuLimit(podcpuinfo PodCpuInfo) map[string]float64 {
 		}
 	}
 	return suggestedcpulimitmap
-	// get the suggested cpu request
-
-	// get the suggested cpu request 100 times
-	//suggestedcpurequestvaluestring := strings.Replace(suggestedcpurequest, "m", "", 1)
-	//suggestedcpurequestvalue, err := strconv.Atoi(suggestedcpurequestvaluestring)
-	//if err != nil {
-	//	return "", err
-	//}
-
-	// compare the onehundredtimescpurequest with the limit cpu
 
 }
 
@@ -130,16 +107,3 @@ func SortByNamespaceCpuWaste(nscpuinfolist []NamespaceCpuInfo) []NamespaceCpuInf
 	})
 	return nscpuinfolist
 }
-
-/*
-func GetWasteCpuInfoUnitList(nscpuinfolist []NamespaceCpuInfo) []WasteCpuInfoUnit {
-	wastecpuinfounitlists := make([]WasteCpuInfoUnit, 0)
-	for _, nscpuinfo := range nscpuinfolist {
-		wastecpuinfounitlists = append(wastecpuinfounitlists, CalcuateCpuWasteByUnit(nscpuinfo)...)
-	}
-	sort.Slice(wastecpuinfounitlists, func(i, j int) bool {
-		return wastecpuinfounitlists[i].WasteCpu > wastecpuinfounitlists[j].WasteCpu
-	})
-	return wastecpuinfounitlists
-}
-*/

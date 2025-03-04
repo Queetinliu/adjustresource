@@ -24,166 +24,23 @@ func CreateExcelByNameSpace(namespacecpuinfolists []NamespaceCpuInfo) error {
 	if err != nil {
 		return err
 	}
-	// set headers
-	cellvaluelists := []CellValue{
-		{
-			Cell:  "A1",
-			Value: "ID",
-		},
-		{
-			Cell:  "B1",
-			Value: "NameSpace",
-		},
-		{
-			Cell:  "C1",
-			Value: "Name",
-		},
-		{
-			Cell:  "D1",
-			Value: "ContainerName",
-		},
-		{
-			Cell:  "E1",
-			Value: "CurrentCpuRequest",
-		},
-		{
-			Cell:  "F1",
-			Value: "SuggestedCpuRequest",
-		},
-		{
-			Cell:  "G1",
-			Value: "CurrentCpuLimit",
-		},
-		{
-			Cell:  "H1",
-			Value: "SuggestedCpuLimit",
-		},
+	err = WriteHeader(f)
+	if err != nil {
+		return err
 	}
-	for _, cellvalue := range cellvaluelists {
-		err := f.SetCellValue("Sheet1", cellvalue.Cell, cellvalue.Value)
-		if err != nil {
-			return err
-		}
-	}
-	//err = f.SetCellValue("Sheet1", "A1", "ID")
-	//if err != nil {
-	//	return err
-	//}
+
 	count := 2
 	for _, namespacecpuinfo := range namespacecpuinfolists {
 		for _, deploymentcpuinfo := range namespacecpuinfo.DeploymentCpuInfoLists {
-			for _, podcpuinfo := range deploymentcpuinfo.podCpuInfoLists {
-				//suggestedcpulimit, err := GetSuggestedCpuLimit(containercpuinfo)
-				//if err != nil {
-				//	return err
-				//}
-				suggestedcpurequestmap := GetSuggestedCpuRequest(podcpuinfo)
-				suggestcpulimitmap := GetSuggestedCpuLimit(podcpuinfo)
-				// 基于container，如果基于containerinfolists,在多副本时数据重复
-				for containername := range podcpuinfo.ContainerMaxCpuUsageMap {
-					cellvaluelists := []CellValue{
-						{
-							Cell:  fmt.Sprintf("A%d", count),
-							Value: count - 1,
-						},
-						{
-							Cell:  fmt.Sprintf("B%d", count),
-							Value: namespacecpuinfo.NamespaceName,
-						},
-						{
-							Cell:  fmt.Sprintf("C%d", count),
-							Value: deploymentcpuinfo.DeploymentName,
-						},
-						{
-							Cell:  fmt.Sprintf("D%d", count),
-							Value: containername,
-						},
-						{
-							Cell:  fmt.Sprintf("E%d", count),
-							Value: podcpuinfo.ContainerCpuInfoLists[containername].RequestCpu,
-						},
-						{
-							Cell:  fmt.Sprintf("F%d", count),
-							Value: suggestedcpurequestmap[containername],
-						},
-						{
-							Cell:  fmt.Sprintf("G%d", count),
-							Value: podcpuinfo.ContainerCpuInfoLists[containername].LimitCpu,
-						},
-						{
-							Cell:  fmt.Sprintf("H%d", count),
-							Value: suggestcpulimitmap[containername],
-						},
-					}
-
-					for _, cellvalue := range cellvaluelists {
-						err := f.SetCellValue("Sheet1", cellvalue.Cell, cellvalue.Value)
-						if err != nil {
-							return err
-						}
-
-					}
-					count++
-
-				}
-				break
+			count, err = WriteContent(f, namespacecpuinfo.NamespaceName, deploymentcpuinfo.DeploymentName, deploymentcpuinfo.podCpuInfoLists, count)
+			if err != nil {
+				return err
 			}
 		}
 		for _, statefulsetcpuinfo := range namespacecpuinfo.StateFulSetCpuInfoLists {
-			for _, podcpuinfo := range statefulsetcpuinfo.PodCpuInfoLists {
-				//suggestedcpulimit, err := GetSuggestedCpuLimit(containercpuinfo)
-				//if err!= nil {
-				//	return err
-				//}
-				suggestedcpurequestmap := GetSuggestedCpuRequest(podcpuinfo)
-				suggestcpulimitmap := GetSuggestedCpuLimit(podcpuinfo)
-				for containername := range podcpuinfo.ContainerMaxCpuUsageMap {
-					cellvaluelists := []CellValue{
-						{
-							Cell:  fmt.Sprintf("A%d", count),
-							Value: count,
-						},
-						{
-							Cell:  fmt.Sprintf("B%d", count),
-							Value: namespacecpuinfo.NamespaceName,
-						},
-						{
-							Cell:  fmt.Sprintf("C%d", count),
-							Value: statefulsetcpuinfo.StateFulSetName,
-						},
-						{
-							Cell:  fmt.Sprintf("D%d", count),
-							Value: containername,
-						},
-						{
-							Cell:  fmt.Sprintf("E%d", count),
-							Value: podcpuinfo.ContainerCpuInfoLists[containername].RequestCpu,
-						},
-						{
-							Cell:  fmt.Sprintf("F%d", count),
-							Value: suggestedcpurequestmap[containername],
-						},
-						{
-							Cell:  fmt.Sprintf("G%d", count),
-							Value: podcpuinfo.ContainerCpuInfoLists[containername].LimitCpu,
-						},
-						{
-							Cell:  fmt.Sprintf("H%d", count),
-							Value: suggestcpulimitmap[containername],
-						},
-					}
-
-					for _, cellvalue := range cellvaluelists {
-						err := f.SetCellValue("Sheet1", cellvalue.Cell, cellvalue.Value)
-						if err != nil {
-							return err
-						}
-
-					}
-					count++
-
-				}
-				break
+			count, err = WriteContent(f, namespacecpuinfo.NamespaceName, statefulsetcpuinfo.StateFulSetName, statefulsetcpuinfo.PodCpuInfoLists, count)
+			if err != nil {
+				return err
 			}
 		}
 	}
@@ -226,112 +83,17 @@ func WriteExcelByUnit(wastecpuinfounitlists []WasteCpuInfoUnit) error {
 	if err != nil {
 		return err
 	}
-	// set headers
-	cellvaluelists := []CellValue{
-		{
-			Cell:  "A1",
-			Value: "ID",
-		},
-		{
-			Cell:  "B1",
-			Value: "NameSpace",
-		},
-		{
-			Cell:  "C1",
-			Value: "Name",
-		},
-		{
-			Cell:  "D1",
-			Value: "ContainerName",
-		},
-		{
-			Cell:  "E1",
-			Value: "CurrentCpuRequest",
-		},
-		{
-			Cell:  "F1",
-			Value: "SuggestedCpuRequest",
-		},
-		{
-			Cell:  "G1",
-			Value: "CurrentCpuLimit",
-		},
-		{
-			Cell:  "H1",
-			Value: "SuggestedCpuLimit",
-		},
-		{
-			Cell:  "I1",
-			Value: "WastedCpu",
-		},
+	err = WriteHeader(f)
+	if err != nil {
+		return err
 	}
-	for _, cellvalue := range cellvaluelists {
-		err := f.SetCellValue("Sheet1", cellvalue.Cell, cellvalue.Value)
-		if err != nil {
-			return err
-		}
-	}
-	//err = f.SetCellValue("Sheet1", "A1", "ID")
-	//if err != nil {
-	//	return err
-	//}
+
+
 	count := 2
 	for _, wastecpuinfounit := range wastecpuinfounitlists {
-		for _, podcpuinfo := range wastecpuinfounit.PodCpuInfoLists {
-			for containername := range podcpuinfo.ContainerMaxCpuUsageMap {
-				//suggestedcpulimit, err := GetSuggestedCpuLimit(containercpuinfo)
-				//if err!= nil {
-				//	return err
-				//}
-				suggestedcpurequestmap := GetSuggestedCpuRequest(podcpuinfo)
-				suggestcpulimitmap := GetSuggestedCpuLimit(podcpuinfo)
-				cellvaluelists := []CellValue{
-					{
-						Cell:  fmt.Sprintf("A%d", count),
-						Value: count - 1,
-					},
-					{
-						Cell:  fmt.Sprintf("B%d", count),
-						Value: wastecpuinfounit.NamespaceName,
-					},
-					{
-						Cell:  fmt.Sprintf("C%d", count),
-						Value: wastecpuinfounit.SubjectName,
-					},
-					{
-						Cell:  fmt.Sprintf("D%d", count),
-						Value: containername,
-					},
-					{
-						Cell:  fmt.Sprintf("E%d", count),
-						Value: podcpuinfo.ContainerCpuInfoLists[containername].RequestCpu,
-					},
-					{
-						Cell:  fmt.Sprintf("F%d", count),
-						Value: suggestedcpurequestmap[containername],
-					},
-					{
-						Cell:  fmt.Sprintf("G%d", count),
-						Value: podcpuinfo.ContainerCpuInfoLists[containername].LimitCpu,
-					},
-					{
-						Cell:  fmt.Sprintf("H%d", count),
-						Value: suggestcpulimitmap[containername],
-					},
-					{
-						Cell:  fmt.Sprintf("I%d", count),
-						Value: wastecpuinfounit.WastedCpu,
-					},
-				}
-				for _, cellvalue := range cellvaluelists {
-					err := f.SetCellValue("Sheet1", cellvalue.Cell, cellvalue.Value)
-					if err != nil {
-						return err
-					}
-				}
-				count++
-			}
-			break
+		count, err = WriteContent(f, wastecpuinfounit.NamespaceName, wastecpuinfounit.SubjectName, wastecpuinfounit.PodCpuInfoLists, count)
+		if err != nil {
+			return err
 		}
 	}
 	f.SetActiveSheet(index)
@@ -352,4 +114,117 @@ func WriteExcelByUnit(wastecpuinfounitlists []WasteCpuInfoUnit) error {
 		return err
 	}
 	return nil
+}
+
+func WriteHeader(file *excelize.File) error {
+	// set headers
+	cellvaluelists := []CellValue{
+		{
+			Cell:  "A1",
+			Value: "ID",
+		},
+		{
+			Cell:  "B1",
+			Value: "NameSpace",
+		},
+		{
+			Cell:  "C1",
+			Value: "Name",
+		},
+		{
+			Cell:  "D1",
+			Value: "ContainerName",
+		},
+		{
+			Cell:  "E1",
+			Value: "CurrentCpuReq",
+		},
+		{
+			Cell:  "F1",
+			Value: "SuggestedCpuReq",
+		},
+		{
+			Cell:  "G1",
+			Value: "CurrentCpuLimit",
+		},
+		{
+			Cell:  "H1",
+			Value: "SuggestedCpuLimit",
+		},
+		{
+			Cell:  "I1",
+			Value: "WastedCpu",
+		},
+	}
+	for _, cellvalue := range cellvaluelists {
+		err := file.SetCellValue("Sheet1", cellvalue.Cell, cellvalue.Value)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func WriteContent(file *excelize.File, namespace, subjectname string, podcpuinfomap map[string]PodCpuInfo, count int) (int, error) {
+	for _, podcpuinfo := range podcpuinfomap {
+		//suggestedcpulimit, err := GetSuggestedCpuLimit(containercpuinfo)
+		//if err != nil {
+		//	return err
+		//}
+		suggestedcpurequestmap := GetHumanReadableCpuRequest(GetSuggestedCpuRequest(podcpuinfo))
+		suggestcpulimitmap := GetSuggestedCpuLimit(podcpuinfo)
+		// 基于container，如果基于containerinfolists,在多副本时数据重复
+		for containername := range podcpuinfo.ContainerMaxCpuUsageMap {
+			cellvaluelists := []CellValue{
+				{
+					Cell:  fmt.Sprintf("A%d", count),
+					Value: count - 1,
+				},
+				{
+					Cell:  fmt.Sprintf("B%d", count),
+					Value: namespace,
+				},
+				{
+					Cell:  fmt.Sprintf("C%d", count),
+					Value: subjectname,
+				},
+				{
+					Cell:  fmt.Sprintf("D%d", count),
+					Value: containername,
+				},
+				{
+					Cell:  fmt.Sprintf("E%d", count),
+					Value: podcpuinfo.ContainerCpuInfoLists[containername].RequestCpu,
+				},
+				{
+					Cell:  fmt.Sprintf("F%d", count),
+					Value: suggestedcpurequestmap[containername],
+				},
+				{
+					Cell:  fmt.Sprintf("G%d", count),
+					Value: podcpuinfo.ContainerCpuInfoLists[containername].LimitCpu,
+				},
+				{
+					Cell:  fmt.Sprintf("H%d", count),
+					Value: suggestcpulimitmap[containername],
+				},
+				{
+					Cell:  fmt.Sprintf("I%d", count),
+					Value: CalcuateCpuWasteByUnit(podcpuinfo.ContainerCpuInfoLists[containername]),
+				},
+			}
+
+			for _, cellvalue := range cellvaluelists {
+				err := file.SetCellValue("Sheet1", cellvalue.Cell, cellvalue.Value)
+				if err != nil {
+					return count, err
+				}
+
+			}
+			count++
+
+		}
+		break
+	}
+	return count, nil
 }

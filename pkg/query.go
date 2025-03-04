@@ -76,9 +76,6 @@ func QueryAndWrite() error {
 		return wastecpuinfounitlists[i].WastedCpu > wastecpuinfounitlists[j].WastedCpu
 	})
 
-	//for _, namespacecpuinfo := range namespacecpuinfolist {
-	//	log.Debug().Msgf("namespace %s cpu info is %+v", namespacecpuinfo.NamespaceName, namespacecpuinfo)
-	//}
 	err = WriteExcelByUnit(wastecpuinfounitlists[:50])
 	if err != nil {
 		return err
@@ -151,37 +148,6 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 						return err
 					}
 					deploycpuinfo.podCpuInfoLists = podcpuinfomap
-					/*
-						for name, maxcpuusage := range containermaxcpuusagemap {
-							//log.Debug().Msgf("deployment %s container %s max cpu usage is %f", deployment.Name, containercpulist.ContainerName, containercpulist.MaxCpuUsage)
-							containercpuinfomap[name] = ContainerCpuResourceInfo{
-								MaxCpuUsage: maxcpuusage,
-							}
-
-						}
-
-						containercpureqlimitmap, err := GetDeploymentContainerCpuRequestAndLimit(clientset, deployment, ns)
-						if err != nil {
-							return err
-						}
-
-						for name, cpureqlimit := range containercpureqlimitmap {
-							containercpuinfomap[name] = ContainerCpuResourceInfo{
-								RequestCpu:  cpureqlimit.RequestCpu,
-								LimitCpu:    cpureqlimit.LimitCpu,
-								MaxCpuUsage: containercpuinfomap[name].MaxCpuUsage,
-							}
-						}
-
-						deploycpuinfo.ContainerCpuInfoLists = containercpuinfomap
-
-						for name, cpuinfo := range deploycpuinfo.ContainerCpuInfoLists {
-
-							log.Debug().Msgf("in namespace %s deployment %s container %s cpu info is %+v", ns, deploycpuinfo.DeploymentName, name, cpuinfo)
-							log.Debug().Msgf("in namespace %s deployment %s waste cpu is %f", ns, deploycpuinfo.DeploymentName, CalcuateCpuWaste(cpuinfo))
-							log.Debug().Msgf("in namespace %s deployment %s container %s suggested cpu is %s", ns, deploycpuinfo.DeploymentName, name, GetSuggestedCpuRequest(cpuinfo))
-						}
-					*/
 
 					deploymentname := deploycpuinfo.DeploymentName
 					for podname, podinfo := range deploycpuinfo.podCpuInfoLists {
@@ -240,32 +206,7 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 						return err
 					}
 					statefulsetcpuinfo.PodCpuInfoLists = podcpuinfomap
-					/*
-						for name, maxcpuusage := range containermaxcpuusagemap {
-							//log.Debug().Msgf("deployment %s container %s max cpu usage is %f", deployment.Name, containercpulist.ContainerName, containercpulist.MaxCpuUsage)
-							containercpuinfomap[name] = ContainerCpuResourceInfo{
-								MaxCpuUsage: maxcpuusage,
-							}
 
-						}
-
-						containercpureqlimitmap, err := GetStatefulSetContainerCpuRequestAndLimit(clientset, statefulset, ns)
-						if err != nil {
-							return err
-						}
-						for name, cpureqlimit := range containercpureqlimitmap {
-							containercpuinfomap[name] = ContainerCpuResourceInfo{
-								RequestCpu:  cpureqlimit.RequestCpu,
-								LimitCpu:    cpureqlimit.LimitCpu,
-								MaxCpuUsage: containercpuinfomap[name].MaxCpuUsage,
-							}
-						}
-
-						statefulsetcpuinfo.ContainerCpuInfoLists = containercpuinfomap
-						for name, cpuinfo := range statefulsetcpuinfo.ContainerCpuInfoLists {
-							log.Debug().Msgf("in namespace %s statefulset %s container %s cpu info is %+v", ns, statefulsetcpuinfo.StateFulSetName, name, cpuinfo)
-							log.Debug().Msgf("in namespace %s statefulset %s waste cpu is %f", ns, statefulsetcpuinfo.StateFulSetName, CalcuateCpuWaste(cpuinfo))
-						}*/
 					statefulsetname := statefulsetcpuinfo.StateFulSetName
 					for podname, podinfo := range statefulsetcpuinfo.PodCpuInfoLists {
 						for containername, containerinfo := range podinfo.ContainerCpuInfoLists {

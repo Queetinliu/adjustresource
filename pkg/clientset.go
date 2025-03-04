@@ -12,7 +12,6 @@ func GetClientSet(k8sctxname, kubeconfig string) (*kubernetes.Clientset, error) 
 	config, err := buildConfigFromFlags(k8sctxname, kubeconfig)
 	if err != nil {
 		return nil, fmt.Errorf("build config from flags with error:%w", err)
-		//panic(err.Error())
 	}
 
 	// creates the clientset
@@ -20,7 +19,6 @@ func GetClientSet(k8sctxname, kubeconfig string) (*kubernetes.Clientset, error) 
 	if err != nil {
 		return nil, fmt.Errorf("create clientset from config with error:%w", err)
 
-		//panic(err.Error())
 	}
 	return clientset, nil
 }
