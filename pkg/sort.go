@@ -25,9 +25,22 @@ func CalcuateCpuWasteByNamespce(nscpuinfo NamespaceCpuInfo) float64 {
 	return count
 }
 
+/*
 func CalcuateCpuWasteByUnit(cpuinfounit WasteCpuInfoUnit) float64 {
 	count := float64(0)
 	for _, podcpuinfo := range cpuinfounit.PodCpuInfoLists {
+		for _, containercpuinfo := range podcpuinfo.ContainerCpuInfoLists {
+			count += CalcuateCpuWaste(containercpuinfo)
+		}
+
+	}
+	return count
+}
+*/
+
+func CalcuateCpuWasteByUnit(podcpuinfomap map[string]PodCpuInfo) float64 {
+	count := float64(0)
+	for _, podcpuinfo := range podcpuinfomap {
 		for _, containercpuinfo := range podcpuinfo.ContainerCpuInfoLists {
 			count += CalcuateCpuWaste(containercpuinfo)
 		}

@@ -88,7 +88,6 @@ func WriteExcelByUnit(wastecpuinfounitlists []WasteCpuInfoUnit) error {
 		return err
 	}
 
-
 	count := 2
 	for _, wastecpuinfounit := range wastecpuinfounitlists {
 		count, err = WriteContent(f, wastecpuinfounit.NamespaceName, wastecpuinfounit.SubjectName, wastecpuinfounit.PodCpuInfoLists, count)
@@ -210,7 +209,7 @@ func WriteContent(file *excelize.File, namespace, subjectname string, podcpuinfo
 				},
 				{
 					Cell:  fmt.Sprintf("I%d", count),
-					Value: CalcuateCpuWasteByUnit(podcpuinfo.ContainerCpuInfoLists[containername]),
+					Value: CalcuateCpuWasteByUnit(podcpuinfomap),
 				},
 			}
 

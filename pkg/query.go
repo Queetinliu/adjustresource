@@ -23,6 +23,7 @@ const (
 	dce4vm_prometheus_url   = "http://30.1.64.244:30072"
 	dce4qc_prometheus_url   = "http://10.1.77.244:30072"
 	dce4prod_prometheus_url = "http://10.2.67.244:30072"
+	dce4dr_prometheus_url   = "http://30.2.67.244:30072"
 )
 
 var clusterctxprometheusmap = make(map[string]string)
@@ -31,6 +32,7 @@ func init() {
 	clusterctxprometheusmap["dce4-vm"] = dce4vm_prometheus_url
 	clusterctxprometheusmap["dce4-qc"] = dce4qc_prometheus_url
 	clusterctxprometheusmap["dce4-prod"] = dce4prod_prometheus_url
+	clusterctxprometheusmap["dce4-dr"] = dce4prod_prometheus_url
 }
 
 var excludenamespaces = []string{"dce-system", "demo", "devops", "dx-insight", "kube-system"}
@@ -165,7 +167,7 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 					deploymu.Lock()
 					deploycpuinfolist = append(deploycpuinfolist, deploycpuinfo)
 					wastecpuinfo := WasteCpuInfoUnit{NamespaceName: ns, SubjectName: deployment.Name, PodCpuInfoLists: deploycpuinfo.podCpuInfoLists}
-					wastecpuinfo.WastedCpu = CalcuateCpuWasteByUnit(wastecpuinfo)
+					wastecpuinfo.WastedCpu = CalcuateCpuWasteByUnit(wastecpuinfo.PodCpuInfoLists)
 					wastecpuinfounitlists = append(wastecpuinfounitlists, wastecpuinfo)
 					deploymu.Unlock()
 					return nil
@@ -222,7 +224,7 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 					statefulmu.Lock()
 					statefulsetcpuinfolist = append(statefulsetcpuinfolist, statefulsetcpuinfo)
 					wastecpuinfo := WasteCpuInfoUnit{NamespaceName: ns, SubjectName: statefulset.Name, PodCpuInfoLists: statefulsetcpuinfo.PodCpuInfoLists}
-					wastecpuinfo.WastedCpu = CalcuateCpuWasteByUnit(wastecpuinfo)
+					wastecpuinfo.WastedCpu = CalcuateCpuWasteByUnit(wastecpuinfo.PodCpuInfoLists)
 					wastecpuinfounitlists = append(wastecpuinfounitlists, wastecpuinfo)
 					statefulmu.Unlock()
 					return nil
