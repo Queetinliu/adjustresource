@@ -4,15 +4,14 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"k8s.io/api/apps/v1"
 	"sync"
 
-	
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
-
 
 func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces []string) ([]NamespaceMemoryInfo, []WasteMemoryInfoUnit, error) {
 	ctx := context.Background()
@@ -34,122 +33,38 @@ func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces 
 			}
 			var namespacememoryinfo NamespaceMemoryInfo
 			namespacememoryinfo.NamespaceName = ns
-			// get deployments in namespace
+
+			// Process Deployments
 			deployments, err := clientset.AppsV1().Deployments(ns).List(nsegctx, metav1.ListOptions{})
 			if err != nil {
 				return err
 			}
-		
-			var deploymemoryinfolist []DeploymentMemoryInfo
-			deployeg, deployegctx := errgroup.WithContext(nsegctx)
-			deployeg.SetLimit(concurrentlimit)
-			deploymu := &sync.Mutex{}
-
-			for _, deployment := range deployments.Items {
-				deployment := deployment
-				deployeg.Go(func() error {
-					var deploymemoryinfo DeploymentMemoryInfo
-					deploymemoryinfo.DeploymentName = deployment.Name
-					pods, err := clientset.CoreV1().Pods(ns).List(deployegctx, metav1.ListOptions{LabelSelector: fmt.Sprintf("app=%s", deployment.Name)})
-					if err != nil {
-						return err
-					}
-					// if there is no pod in the deployment, skip it
-					if len(pods.Items) == 0 {
-						log.Debug().Msgf("in namespace %s deployment %s has no pod", ns, deployment.Name)
-						return nil
-					}
-					podmemoryinfomap, err := GetPodsMaxContainerMemoryUsage(v1api, clientset, ctx, pods, ns)
-					if err != nil {
-						return err
-					}
-					//log.Debug().Msgf("pod memory info is %+v", podmemoryinfomap)
-					deploymemoryinfo.podMemoryInfoLists = podmemoryinfomap
-
-					deploymentname := deploymemoryinfo.DeploymentName
-					for podname, podinfo := range deploymemoryinfo.podMemoryInfoLists {
-						for containername, containerinfo := range podinfo.ContainerMemoryInfoLists {
-							log.Debug().Msgf("in namespace %s deployment %s pod %s container %s memory info is %+v", ns, deploymentname, podname, containername, containerinfo)
-							log.Debug().Msgf("in namespace %s deployment %s pod %s waste memory is %f", ns, deploymentname, podname, CalcuateMemoryWaste(containerinfo))
-						}
-					}
-					for podname, podinfo := range deploymemoryinfo.podMemoryInfoLists {
-						for containername, maxmemoryusage := range podinfo.ContainerMaxMemoryUsageMap {
-							log.Debug().Msgf("in namespace %s deployment %s pod %s container %s the max memory usage is %f", ns, deploymentname, podname, containername, maxmemoryusage)
-						}
-					}
-
-					deploymu.Lock()
-					deploymemoryinfolist = append(deploymemoryinfolist, deploymemoryinfo)
-					wastememoryinfo := WasteMemoryInfoUnit{NamespaceName: ns, SubjectName: deployment.Name, PodMemoryInfoLists: deploymemoryinfo.podMemoryInfoLists}
-					wastememoryinfo.WastedMemory = CalcuateMemoryWasteByUnit(wastememoryinfo.PodMemoryInfoLists)
-					wastememoryinfounitlists = append(wastememoryinfounitlists, wastememoryinfo)
-					deploymu.Unlock()
-					return nil
-				})
-
-			}
-			err = deployeg.Wait()
+			deployMemoryInfoList, deployWasteInfoList, err := processWorkloadsMemory(v1api, clientset, nsegctx, deployments.Items, ns, "deployment")
 			if err != nil {
 				return err
 			}
-			// get statefulsets in namespace
+			
+			
+			deployMemoryInfoList, deployWasteInfoList, err = processWorkloadsMemory(v1api, clientset, nsegctx, deploymentInterfaces, ns, "deployment")
+			if err != nil {
+				return err
+			}
+			namespacememoryinfo.DeploymentMemoryInfoLists = deployMemoryInfoList
+			wastememoryinfounitlists = append(wastememoryinfounitlists, deployWasteInfoList...)
+
+			// Process StatefulSets
 			statefulsets, err := clientset.AppsV1().StatefulSets(ns).List(nsegctx, metav1.ListOptions{})
 			if err != nil {
 				return err
 			}
-			var statefulsetmemoryinfolist []StateFulSetMemoryInfo
-			statefulseteg, statefulsetegctx := errgroup.WithContext(nsegctx)
-			statefulseteg.SetLimit(concurrentlimit)
-			statefulmu := &sync.Mutex{}
-			for _, statefulset := range statefulsets.Items {
-				statefulset := statefulset
-				statefulseteg.Go(func() error {
-					var statefulsetmemoryinfo StateFulSetMemoryInfo
-					statefulsetmemoryinfo.StateFulSetName = statefulset.Name
-					pods, err := clientset.CoreV1().Pods(ns).List(statefulsetegctx, metav1.ListOptions{LabelSelector: fmt.Sprintf("app=%s", statefulset.Name)})
-					if err != nil {
-						return err
-					}
-					// if there is no pod in the deployment, skip it
-					if len(pods.Items) == 0 {
-						log.Debug().Msgf("in namespace %s statefulset %s has no pod", ns, statefulset.Name)
-						return nil
-					}
-					podmemoryinfomap, err := GetPodsMaxContainerMemoryUsage(v1api, clientset, ctx, pods, ns)
-					if err != nil {
-						return err
-					}
-					statefulsetmemoryinfo.PodMemoryInfoLists = podmemoryinfomap
-
-					statefulsetname := statefulsetmemoryinfo.StateFulSetName
-					for podname, podinfo := range statefulsetmemoryinfo.PodMemoryInfoLists {
-						for containername, containerinfo := range podinfo.ContainerMemoryInfoLists {
-							log.Debug().Msgf("in namespace %s deployment %s pod %s container %s memory info is %+v", ns, statefulsetname, podname, containername, containerinfo)
-							log.Debug().Msgf("in namespace %s deployment %s pod %s waste memory is %f", ns, statefulsetname, podname, CalcuateMemoryWaste(containerinfo))
-						}
-					}
-					for podname, podinfo := range statefulsetmemoryinfo.PodMemoryInfoLists {
-						for containername, maxmemoryusage := range podinfo.ContainerMaxMemoryUsageMap {
-							log.Debug().Msgf("in namespace %s deployment %s pod %s container %s the max memory usage is %f", ns, statefulsetname, podname, containername, maxmemoryusage)
-						}
-					}
-					statefulmu.Lock()
-					statefulsetmemoryinfolist = append(statefulsetmemoryinfolist, statefulsetmemoryinfo)
-					wastememoryinfo := WasteMemoryInfoUnit{NamespaceName: ns, SubjectName: statefulset.Name, PodMemoryInfoLists: statefulsetmemoryinfo.PodMemoryInfoLists}
-					wastememoryinfo.WastedMemory = CalcuateMemoryWasteByUnit(wastememoryinfo.PodMemoryInfoLists)
-					wastememoryinfounitlists = append(wastememoryinfounitlists, wastememoryinfo)
-					statefulmu.Unlock()
-					return nil
-				})
-
-			}
-			err = statefulseteg.Wait()
+			
+			statefulsetMemoryInfoList, statefulsetWasteInfoList, err := processWorkloadsMemory(v1api, clientset, nsegctx, statefulsets, ns, "statefulset")
 			if err != nil {
 				return err
 			}
-			namespacememoryinfo.DeploymentMemoryInfoLists = deploymemoryinfolist
-			namespacememoryinfo.StateFulSetMemoryInfoLists = statefulsetmemoryinfolist
+			namespacememoryinfo.StateFulSetMemoryInfoLists = statefulsetMemoryInfoList
+			wastememoryinfounitlists = append(wastememoryinfounitlists, statefulsetWasteInfoList...)
+
 			namespacememoryinfo.WastedMemory = CalcuateMemoryWasteByNamespce(namespacememoryinfo)
 			nsmu.Lock()
 			namespacememoryinfolist = append(namespacememoryinfolist, namespacememoryinfo)
@@ -163,4 +78,79 @@ func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces 
 		return []NamespaceMemoryInfo{}, []WasteMemoryInfoUnit{}, err
 	}
 	return namespacememoryinfolist, wastememoryinfounitlists, nil
+}
+
+// processWorkloads processes a list of deployments or statefulsets
+func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workloads []v1.Deployment, ns string, workloadType string) ([]DeploymentMemoryInfo, []WasteMemoryInfoUnit, error) {
+	var memoryInfoList []interface{}
+	var wasteInfoList []WasteMemoryInfoUnit
+	eg, egCtx := errgroup.WithContext(ctx)
+	eg.SetLimit(concurrentlimit)
+	mu := &sync.Mutex{}
+	for _, workload := range workloads {
+		workload := workload
+		eg.Go(func() error {
+			var name string
+			
+			name = workload.Name
+			selector := fmt.Sprintf("app=%s", workload.Name)
+			var singleMemoryInfo interface{}
+			switch workloadType {
+			case "deployment":
+				singleMemoryInfo = &DeploymentMemoryInfo{DeploymentName: name}
+			case "statefulset":
+				singleMemoryInfo = &StateFulSetMemoryInfo{StateFulSetName: name}
+			}
+
+
+			pods, err := clientset.CoreV1().Pods(ns).List(egCtx, metav1.ListOptions{LabelSelector: selector})
+			if err != nil {
+				return err
+			}
+			// if there is no pod in the deployment, skip it
+			if len(pods.Items) == 0 {
+				log.Debug().Msgf("in namespace %s %s %s has no pod", ns, workloadType, name)
+				return nil
+			}
+			podMemoryInfoLists, err := GetPodsMaxContainerMemoryUsage(v1api, clientset, ctx, pods, ns)
+			if err != nil {
+				return err
+			}
+
+			switch c := singleMemoryInfo.(type) {
+			case *DeploymentMemoryInfo:
+				c.podMemoryInfoLists = podMemoryInfoLists
+			case *StateFulSetMemoryInfo:
+				c.PodMemoryInfoLists = podMemoryInfoLists
+			}
+
+			for podname, podinfo := range podMemoryInfoLists {
+				for containername, containerinfo := range podinfo.ContainerInfoLists {
+					log.Debug().Msgf("in namespace %s %s %s pod %s container %s memory info is %+v", ns, workloadType, name, podname, containername, containerinfo)
+					log.Debug().Msgf("in namespace %s %s %s pod %s waste memory is %f", ns, workloadType, name, podname, CalcuateMemoryWaste(containerinfo))
+				}
+			}
+			for podname, podinfo := range podMemoryInfoLists {
+				for containername, maxmemoryusage := range podinfo.ContainerMaxResourceUsage {
+					log.Debug().Msgf("in namespace %s %s %s pod %s container %s the max memory usage is %f", ns, workloadType, name, podname, containername, maxmemoryusage)
+				}
+			}
+
+			mu.Lock()
+			if singleMemoryInfo == nil {
+				return fmt.Errorf("singleMemoryInfo is nil")
+			}
+			memoryInfoList = append(memoryInfoList, singleMemoryInfo)
+			wastememoryinfo := WasteMemoryInfoUnit{NamespaceName: ns, SubjectName: name, PodMemoryInfoLists: singleMemoryInfo.podMemoryInfoLists}
+			wastememoryinfo.WastedMemory = CalcuateMemoryWasteByUnit(wastememoryinfo.PodMemoryInfoLists)
+			wasteInfoList = append(wasteInfoList, wastememoryinfo)
+			mu.Unlock()
+			return nil
+		})
+	}
+	err := eg.Wait()
+	if err != nil {
+		return nil, nil, err
+	}
+	return memoryInfoList, wasteInfoList, nil
 }

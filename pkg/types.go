@@ -1,12 +1,11 @@
 package pkg
 
 import (
-	"github.com/prometheus/common/model"
-	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 const concurrentlimit = 50
 
+/*
 type ContainerCpuResourceInfo struct {
 	RequestCpu *resource.Quantity
 	LimitCpu   *resource.Quantity
@@ -28,11 +27,12 @@ type PodMemoryInfo struct {
 	ContainerMaxMemoryUsageMap map[string]float64                     // container and max memory usage map
 	ContainerMemoryInfoLists   map[string]ContainerMemoryResourceInfo // container and memory request and limit map
 }
-
+*/
 type DeploymentCpuInfo struct {
 	DeploymentName  string
 	podCpuInfoLists map[string]PodCpuInfo // podname and container cpu info map
 }
+
 
 type DeploymentMemoryInfo struct {
 	DeploymentName     string

@@ -1,37 +1,22 @@
 package pkg
 
 import (
-	"context"
-	"fmt"
-	"math"
-	"sync"
-
-	"github.com/prometheus/client_golang/api/prometheus/v1"
-	"github.com/prometheus/common/model"
-	"github.com/rs/zerolog/log"
-	"golang.org/x/sync/errgroup"
-	corev1 "k8s.io/api/core/v1"
-	"k8s.io/client-go/kubernetes"
 )
 
-type PodMemoryQuery struct {
-	PodMemoryInfo
-}
-
+//type PodMemoryQuery struct {
+//	PodMemoryInfo
+//}
+/*
 // 这里使用指针，否则podmemoryinfo会被复制，导致数据不对
 func (podmemory *PodMemoryQuery) GetPodMax(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) error {
-	//log.Debug().Msgf("in namespace %s pod %s running days is %d", namespace, pod.Name, runningdays)
 	egcontainer, egctxcontainer := errgroup.WithContext(ctx)
 	egcontainer.SetLimit(concurrentlimit)
-	//podcpuinfomap := make(map[string]PodCpuInfo)
+	
 	containermemoryinfomap := make(map[string]ContainerMemoryResourceInfo)
 	var containermemoryinfosyncmap sync.Map
-	//result := make(map[string]interface{})
-
-	//containermu := &sync.Mutex{}
+	
 	for _, container := range pod.Spec.Containers {
 		egcontainer.Go(func() error {
-			//querycpu := fmt.Sprintf("avg_over_time(rate(container_cpu_usage_seconds_total{container='%s',pod='%s', container!='POD',image!='',namespace='%s'}[5m])[%dd:5m])", container.Name, pod.Name, namespace, runningdays)
 			querymemory := fmt.Sprintf("max(max_over_time(container_memory_working_set_bytes{container='%s',pod='%s', container!='POD',image!='',namespace='%s'}[%dd:1m]))", container.Name, pod.Name, namespace, runningdays)
 			memoryUsage, err := Query(v1api, egctxcontainer, querymemory)
 			if err != nil {
@@ -60,14 +45,6 @@ func (podmemory *PodMemoryQuery) GetPodMax(pod corev1.Pod, namespace string, v1a
 	})
 	podmemory.ContainerMemoryInfoLists = containermemoryinfomap
 	return nil
-
-	//podcpuinfo := PodMemoryInfo{
-	//	ContainerMemoryInfoLists: containermemoryinfomap,
-	//}
-	//podcpuinfomap[pod.Name] = podcpuinfo
-	//result[pod.Name] = podcpuinfo
-
-	//return result,nil
 }
 
 func GetPodsMaxContainerMemoryUsage(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string) (map[string]PodMemoryInfo, error) {
@@ -111,3 +88,4 @@ func GetPodsMaxContainerMemoryUsage(v1api v1.API, clientset *kubernetes.Clientse
 
 	return podmemoryinfomap, nil
 }
+*/

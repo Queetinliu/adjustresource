@@ -6,18 +6,19 @@ import (
 	"sort"
 )
 
+// CalcuateCpuWasteByNamespce calculates the total CPU waste for a namespace.
 func CalcuateCpuWasteByNamespce(nscpuinfo NamespaceCpuInfo) float64 {
 	count := float64(0)
 	for _, deploymentcpuinfo := range nscpuinfo.DeploymentCpuInfoLists {
 		for _, podcpuinfo := range deploymentcpuinfo.podCpuInfoLists {
-			for _, containercpuinfo := range podcpuinfo.ContainerCpuInfoLists {
+			for _, containercpuinfo := range podcpuinfo.ContainerInfoLists{
 				count += CalcuateCpuWaste(containercpuinfo)
 			}
 		}
 	}
 	for _, statefulsetcpuinfo := range nscpuinfo.StateFulSetCpuInfoLists {
 		for _, podcpuinfo := range statefulsetcpuinfo.PodCpuInfoLists {
-			for _, containercpuinfo := range podcpuinfo.ContainerCpuInfoLists {
+			for _, containercpuinfo := range podcpuinfo.ContainerInfoLists {
 				count += CalcuateCpuWaste(containercpuinfo)
 			}
 		}
@@ -25,18 +26,19 @@ func CalcuateCpuWasteByNamespce(nscpuinfo NamespaceCpuInfo) float64 {
 	return count
 }
 
+// CalcuateMemoryWasteByNamespce calculates the total memory waste for a namespace.
 func CalcuateMemoryWasteByNamespce(nsmemoryinfo NamespaceMemoryInfo) float64 {
 	count := float64(0)
 	for _, deploymentmemoryinfo := range nsmemoryinfo.DeploymentMemoryInfoLists {
 		for _, podmemoryinfo := range deploymentmemoryinfo.podMemoryInfoLists {
-			for _, containermemoryinfo := range podmemoryinfo.ContainerMemoryInfoLists {
+			for _, containermemoryinfo := range podmemoryinfo.ContainerInfoLists {
 				count += CalcuateMemoryWaste(containermemoryinfo)
 			}
 		}
 	}
 	for _, statefulsetmemoryinfo := range nsmemoryinfo.StateFulSetMemoryInfoLists {
 		for _, podmemoryinfo := range statefulsetmemoryinfo.PodMemoryInfoLists {
-			for _, containermemoryinfo := range podmemoryinfo.ContainerMemoryInfoLists {
+			for _, containermemoryinfo := range podmemoryinfo.ContainerInfoLists {
 				count += CalcuateMemoryWaste(containermemoryinfo)
 			}
 		}
@@ -44,51 +46,32 @@ func CalcuateMemoryWasteByNamespce(nsmemoryinfo NamespaceMemoryInfo) float64 {
 	return count
 }
 
-
-
-
-
-/*
-func CalcuateCpuWasteByUnit(cpuinfounit WasteCpuInfoUnit) float64 {
-	count := float64(0)
-	for _, podcpuinfo := range cpuinfounit.PodCpuInfoLists {
-		for _, containercpuinfo := range podcpuinfo.ContainerCpuInfoLists {
-			count += CalcuateCpuWaste(containercpuinfo)
-		}
-
-	}
-	return count
-}
-*/
-
+// CalcuateCpuWasteByUnit calculates the total CPU waste for a unit (map of PodCpuInfo).
 func CalcuateCpuWasteByUnit(podcpuinfomap map[string]PodCpuInfo) float64 {
 	count := float64(0)
 	for _, podcpuinfo := range podcpuinfomap {
-		for _, containercpuinfo := range podcpuinfo.ContainerCpuInfoLists {
+		for _, containercpuinfo := range podcpuinfo.ContainerInfoLists {
 			count += CalcuateCpuWaste(containercpuinfo)
 		}
-
 	}
 	return count
 }
 
-
+// CalcuateMemoryWasteByUnit calculates the total memory waste for a unit (map of PodMemoryInfo).
 func CalcuateMemoryWasteByUnit(podmemoryinfomap map[string]PodMemoryInfo) float64 {
 	count := float64(0)
 	for _, podmemoryinfo := range podmemoryinfomap {
-		for _, containermemoryinfo := range podmemoryinfo.ContainerMemoryInfoLists {
+		for _, containermemoryinfo := range podmemoryinfo.ContainerInfoLists {
 			count += CalcuateMemoryWaste(containermemoryinfo)
 		}
-
 	}
 	return count
 }
 
-
-
+// CalcuateCpuWaste calculates the CPU waste for a single container.
 func CalcuateCpuWaste(containercpuinfo ContainerCpuResourceInfo) float64 {
 	var wastecpu float64
-	wastecpu = containercpuinfo.RequestCpu.AsFloat64Slow() - float64(containercpuinfo.CpuUsage)
+	wastecpu = containercpuinfo.Request.AsApproximateFloat64() - containercpuinfo.GetUsage()
 	if wastecpu < 0 {
 		wastecpu = 0
 	}
@@ -96,9 +79,10 @@ func CalcuateCpuWaste(containercpuinfo ContainerCpuResourceInfo) float64 {
 	return wastecpu
 }
 
+// CalcuateMemoryWaste calculates the memory waste for a single container.
 func CalcuateMemoryWaste(containermemoryinfo ContainerMemoryResourceInfo) float64 {
 	var wastememory float64
-	wastememory = containermemoryinfo.RequestMemory.AsFloat64Slow() - float64(containermemoryinfo.MemoryUsage)
+	wastememory = containermemoryinfo.Request.AsApproximateFloat64() - containermemoryinfo.GetUsage()
 	if wastememory < 0 {
 		wastememory = 0
 	}
@@ -106,47 +90,44 @@ func CalcuateMemoryWaste(containermemoryinfo ContainerMemoryResourceInfo) float6
 	return wastememory
 }
 
-
-
+// GetSuggestedCpuRequest calculates the suggested CPU request for each container in a pod.
 func GetSuggestedCpuRequest(podcpuinfo PodCpuInfo) map[string]float64 {
 	suggestedcpurequest := make(map[string]float64)
-	for containername, maxcpusage := range podcpuinfo.ContainerMaxCpuUsageMap {
-		suggestedcpurequest[containername] = maxcpusage
+    // the podcpuinfo.ContainerMaxResourceUsage use the container name as key, it can replace ContainerMaxCpuUsageMap
+	for containername, maxcpusage := range podcpuinfo.ContainerMaxResourceUsage {
+		suggestedcpurequest[containername] = maxcpusage 
 	}
-	for containername, containercpuinfo := range podcpuinfo.ContainerCpuInfoLists {
+	for containername, containercpuinfo := range podcpuinfo.ContainerInfoLists {
 
-		if containercpuinfo.RequestCpu.AsFloat64Slow() < suggestedcpurequest[containername] {
-			suggestedcpurequest[containername] = containercpuinfo.RequestCpu.AsFloat64Slow()
+		if containercpuinfo.Request.AsApproximateFloat64() < suggestedcpurequest[containername] {
+			suggestedcpurequest[containername] = containercpuinfo.Request.AsApproximateFloat64()
 		}
 
-		//suggestedcpurequest[containername] = GetSuggestedCpuRequestByContainer(containercpuinfo)
 	}
-	// if the container cpu request is less than the max cpu usage, then return the cpu request
-	//if containercpuinfo.RequestCpu.AsFloat64Slow() < float64(containercpuinfo.MaxCpuUsage) {
-	//	return containercpuinfo.RequestCpu.String()
-	//}
 	return suggestedcpurequest
-	//return fmt.Sprintf("%dm", int64(math.Ceil(float64(containercpuinfo.MaxCpuUsage*1000))))
 }
 
-
+// GetSuggestedMemoryRequest calculates the suggested memory request for each container in a pod.
 func GetSuggestedMemoryRequest(podmeminfo PodMemoryInfo) map[string]float64 {
 	suggestedmemoryrequest := make(map[string]float64)
-	for containername, maxmemoryusage := range podmeminfo.ContainerMaxMemoryUsageMap {
+    // the podmeminfo.ContainerMaxResourceUsage use the container name as key, it can replace ContainerMaxMemoryUsageMap
+	for containername, maxmemoryusage := range podmeminfo.ContainerMaxResourceUsage {
 		suggestedmemoryrequest[containername] = maxmemoryusage
 	}
 	return suggestedmemoryrequest
 }
 
+// GetSuggestedMemoryLimit calculates the suggested memory limit for each container in a pod.
 func GetSuggestedMemoryLimit(podmeminfo PodMemoryInfo) map[string]float64 {
 	suggestedmemorylimit := make(map[string]float64)
-	for containername, maxmemoryusage := range podmeminfo.ContainerMaxMemoryUsageMap {
+    // the podmeminfo.ContainerMaxResourceUsage use the container name as key, it can replace ContainerMaxMemoryUsageMap
+	for containername, maxmemoryusage := range podmeminfo.ContainerMaxResourceUsage {
 		suggestedmemorylimit[containername] = maxmemoryusage
 	}
 	return suggestedmemorylimit
 }
 
-
+// GetHumanReadableMemoryRequest converts memory request values to human-readable strings.
 func GetHumanReadableMemoryRequest(memrequest map[string]float64) map[string]string {
 	humanreadablecpureq := make(map[string]string)
 	for containername, suggestedmemreq := range memrequest {
@@ -155,7 +136,7 @@ func GetHumanReadableMemoryRequest(memrequest map[string]float64) map[string]str
 	return humanreadablecpureq
 }
 
-// code from https://yourbasic.org/golang/formatting-byte-size-to-human-readable-format/
+// ByteCountSI converts bytes to a human-readable format (SI units).
 func ByteCountSI(b int64) string {
 	const unit = 1000
 	if b < unit {
@@ -170,8 +151,7 @@ func ByteCountSI(b int64) string {
 		float64(b)/float64(div), "kMGTPE"[exp])
 }
 
-
-
+// GetHumanReadableCpuRequest converts CPU request values to human-readable strings (millicores).
 func GetHumanReadableCpuRequest(cpusuggestedcpureq map[string]float64) map[string]string {
 	humanreadablecpureq := make(map[string]string)
 	for containername, suggestedcpureq := range cpusuggestedcpureq {
@@ -180,32 +160,26 @@ func GetHumanReadableCpuRequest(cpusuggestedcpureq map[string]float64) map[strin
 	return humanreadablecpureq
 }
 
+// GetSuggestedCpuLimit calculates the suggested CPU limit for each container in a pod.
 func GetSuggestedCpuLimit(podcpuinfo PodCpuInfo) map[string]float64 {
-	//suggestedcpurequest := GetSuggestedCpuRequest(podcpuinfo)
-	//suggestedcpulimit := make(map[string]string)
 	suggestedcpulimitmap := make(map[string]float64)
-	for containername, containercpuinfo := range podcpuinfo.ContainerCpuInfoLists {
+	for containername, containercpuinfo := range podcpuinfo.ContainerInfoLists {
 		suggestedcpurequestmap := GetSuggestedCpuRequest(podcpuinfo)
 		suggestedcpurequest := suggestedcpurequestmap[containername]
-		//onehundredtimescpurequest := (float64(suggestedcpurequest) / float64(1000)) * float64(100)
 		onehundredtimescpurequest := suggestedcpurequest * 100
 		if onehundredtimescpurequest >= 24 {
 			onehundredtimescpurequest = 24
 		}
-		//log.Debug().Msgf("the original suggested cpu request is %f,one hundred times cpu request is %f", suggestedcpurequest, onehundredtimescpurequest)
-		if int64(onehundredtimescpurequest) > containercpuinfo.LimitCpu.Value() {
-			// convert the onehundredtimescpurequest to string like the limit cpu
+		if int64(onehundredtimescpurequest) > containercpuinfo.Limit.Value() {
 			suggestedcpulimitmap[containername] = math.Ceil(onehundredtimescpurequest)
-			//return fmt.Sprintf("%d", int(math.Ceil(onehundredtimescpurequest))), nil
 		} else {
-			//return containercpuinfo.LimitCpu.String(), nil
-			suggestedcpulimitmap[containername] = float64(containercpuinfo.LimitCpu.AsFloat64Slow())
+			suggestedcpulimitmap[containername] = float64(containercpuinfo.Limit.AsApproximateFloat64())
 		}
 	}
 	return suggestedcpulimitmap
-
 }
 
+// SortByNamespaceCpuWaste sorts a list of NamespaceCpuInfo by CPU waste in descending order.
 func SortByNamespaceCpuWaste(nscpuinfolist []NamespaceCpuInfo) []NamespaceCpuInfo {
 	sort.Slice(nscpuinfolist, func(i, j int) bool {
 		return CalcuateCpuWasteByNamespce(nscpuinfolist[i]) > CalcuateCpuWasteByNamespce(nscpuinfolist[j])
@@ -213,6 +187,7 @@ func SortByNamespaceCpuWaste(nscpuinfolist []NamespaceCpuInfo) []NamespaceCpuInf
 	return nscpuinfolist
 }
 
+// SortByNamespaceMemoryWaste sorts a list of NamespaceMemoryInfo by memory waste in descending order.
 func SortByNamespaceMemoryWaste(nsmemoryinfolist []NamespaceMemoryInfo) []NamespaceMemoryInfo {
 	sort.Slice(nsmemoryinfolist, func(i, j int) bool {
 		return CalcuateMemoryWasteByNamespce(nsmemoryinfolist[i]) > CalcuateMemoryWasteByNamespce(nsmemoryinfolist[j])

@@ -185,112 +185,14 @@ func (memunit *MemoryByUnit) WriteExcel() error {
 }
 
 
-/*
-func CreateExcelByNameSpace(namespacecpuinfolists []NamespaceCpuInfo) error {
-	f := excelize.NewFile()
-	defer func() {
-		if err := f.Close(); err != nil {
-			fmt.Println(err)
-		}
-	}()
-	// Create a new sheet.
-	index, err := f.NewSheet("Sheet1")
-	if err != nil {
-		return err
-	}
-	err = WriteHeader(f)
-	if err != nil {
-		return err
-	}
 
-	count := 2
-	for _, namespacecpuinfo := range namespacecpuinfolists {
-		for _, deploymentcpuinfo := range namespacecpuinfo.DeploymentCpuInfoLists {
-			count, err = WriteContent(f, namespacecpuinfo.NamespaceName, deploymentcpuinfo.DeploymentName, deploymentcpuinfo.podCpuInfoLists, count)
-			if err != nil {
-				return err
-			}
-		}
-		for _, statefulsetcpuinfo := range namespacecpuinfo.StateFulSetCpuInfoLists {
-			count, err = WriteContent(f, namespacecpuinfo.NamespaceName, statefulsetcpuinfo.StateFulSetName, statefulsetcpuinfo.PodCpuInfoLists, count)
-			if err != nil {
-				return err
-			}
-		}
-	}
-
-	// Set active sheet of the workbook.
-	f.SetActiveSheet(index)
-
-	// check if the  excel path is exist
-	// if not, create it
-	if _, err := os.Stat(excelpath); os.IsNotExist(err) {
-		err = os.Mkdir(excelpath, 0755)
-		if err != nil {
-			return err
-		}
-	}
-	// get time with format YYYYMMDDHHMMSS
-	currcenttime := time.Now().Format("20060102150405")
-	// save the excel file
-	err = f.SaveAs(fmt.Sprintf("%s/%s-bynamespace.xlsx", excelpath, currcenttime))
-	if err != nil {
-		return err
-	}
-	return nil
-}
-*/
 
 type CellValue struct {
 	Cell  string
 	Value interface{}
 }
 
-/*
-	func WriteExcelByUnit(wastecpuinfounitlists []WasteCpuInfoUnit) error {
-		f := excelize.NewFile()
-		defer func() {
-			if err := f.Close(); err != nil {
-				fmt.Println(err)
-			}
-		}()
-		// Create a new sheet.
-		index, err := f.NewSheet("Sheet1")
-		if err != nil {
-			return err
-		}
-		err = WriteHeader(f)
-		if err != nil {
-			return err
-		}
 
-		count := 2
-		for _, wastecpuinfounit := range wastecpuinfounitlists {
-			count, err = WriteContent(f, wastecpuinfounit.NamespaceName, wastecpuinfounit.SubjectName, wastecpuinfounit.PodCpuInfoLists, count)
-			if err != nil {
-				return err
-			}
-		}
-		f.SetActiveSheet(index)
-
-		// check if the  excel path is exist
-		// if not, create it
-		if _, err := os.Stat(excelpath); os.IsNotExist(err) {
-			err = os.Mkdir(excelpath, 0755)
-			if err != nil {
-				return err
-			}
-		}
-		// get time with format YYYYMMDDHHMMSS
-		currcenttime := time.Now().Format("20060102150405")
-		// save the excel file
-		err = f.SaveAs(fmt.Sprintf("%s/%s-byunit.xlsx", excelpath, currcenttime))
-		if err != nil {
-			return err
-		}
-		return nil
-	}
-*/
 var (
 	cpuheaders = []CellValue{
 		{
@@ -397,7 +299,7 @@ func WriteContentForCpu(file *excelize.File, namespace, subjectname string, podc
 		suggestedcpurequestmap := GetHumanReadableCpuRequest(GetSuggestedCpuRequest(podcpuinfo))
 		suggestcpulimitmap := GetSuggestedCpuLimit(podcpuinfo)
 		// 基于container，如果基于containerinfolists,在多副本时数据重复
-		for containername := range podcpuinfo.ContainerMaxCpuUsageMap {
+		for containername := range podcpuinfo.ContainerInfoLists {
 			cellvaluelists := []CellValue{
 				{
 					Cell:  fmt.Sprintf("A%d", count),
@@ -416,19 +318,19 @@ func WriteContentForCpu(file *excelize.File, namespace, subjectname string, podc
 					Value: containername,
 				},
 				{
-					Cell:  fmt.Sprintf("E%d", count),
-					Value: podcpuinfo.ContainerCpuInfoLists[containername].RequestCpu,
+					Cell:  fmt.Sprintf("E%d", count),	
+					Value: podcpuinfo.ContainerInfoLists[containername].Request,
 				},
 				{
 					Cell:  fmt.Sprintf("F%d", count),
 					Value: suggestedcpurequestmap[containername],
 				},
 				{
-					Cell:  fmt.Sprintf("G%d", count),
-					Value: podcpuinfo.ContainerCpuInfoLists[containername].LimitCpu,
+					Cell:  fmt.Sprintf("G%d", count),	
+					Value: podcpuinfo.ContainerInfoLists[containername].Limit,
 				},
 				{
-					Cell:  fmt.Sprintf("H%d", count),
+					Cell:  fmt.Sprintf("H%d", count),	
 					Value: suggestcpulimitmap[containername],
 				},
 				{
@@ -461,7 +363,7 @@ func WriteContentForMemory(file *excelize.File, namespace, subjectname string, p
 		suggestedmemoryrequestmap := GetHumanReadableMemoryRequest(GetSuggestedMemoryRequest(podmemoryinfo))
 		suggestmemorylimitmap := GetSuggestedMemoryLimit(podmemoryinfo)
 		// 基于container，如果基于containerinfolists,在多副本时数据重复
-		for containername := range podmemoryinfo.ContainerMaxMemoryUsageMap {
+		for containername := range podmemoryinfo.ContainerInfoLists {
 			cellvaluelists := []CellValue{
 				{
 					Cell:  fmt.Sprintf("A%d", count),
@@ -480,19 +382,19 @@ func WriteContentForMemory(file *excelize.File, namespace, subjectname string, p
 					Value: containername,	
 				},
 				{
-					Cell:  fmt.Sprintf("E%d", count),
-					Value: podmemoryinfo.ContainerMemoryInfoLists[containername].RequestMemory,
+					Cell:  fmt.Sprintf("E%d", count),	
+					Value: podmemoryinfo.ContainerInfoLists[containername].Request,
 				},
 				{
 					Cell:  fmt.Sprintf("F%d", count),
 					Value: suggestedmemoryrequestmap[containername],
 				},
 				{
-					Cell:  fmt.Sprintf("G%d", count),
-					Value: podmemoryinfo.ContainerMemoryInfoLists[containername].LimitMemory,
+					Cell:  fmt.Sprintf("G%d", count),	
+					Value: podmemoryinfo.ContainerInfoLists[containername].Limit,
 				},
 		{
-			Cell:  fmt.Sprintf("H%d", count),
+			Cell:  fmt.Sprintf("H%d", count),	
 			Value: suggestmemorylimitmap[containername],
 			},
 			{

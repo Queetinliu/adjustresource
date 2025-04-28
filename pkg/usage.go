@@ -10,7 +10,7 @@ import (
 	"github.com/rs/zerolog/log"
 	corev1 "k8s.io/api/core/v1"
 )
-
+/*
 func GetRunningDays(pod corev1.Pod) int {
 	var startTime time.Time
 	var daysRunning int
@@ -29,7 +29,7 @@ func GetRunningDays(pod corev1.Pod) int {
 	}
 	return daysRunning
 }
-
+*/
 func Query(v1api v1.API, ctx context.Context, query string) (model.SampleValue, error) {
 	result, warnings, err := v1api.Query(ctx, query, time.Now())
 	if err != nil {

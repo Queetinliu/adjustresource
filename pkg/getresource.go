@@ -1,0 +1,277 @@
+package pkg
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"sync"
+	"time"
+
+	"github.com/prometheus/client_golang/api/prometheus/v1"
+	"github.com/prometheus/common/model"
+	"github.com/rs/zerolog/log"
+	"golang.org/x/sync/errgroup"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/client-go/kubernetes"
+)
+
+// ResourceInfo represents the resource information for a container.
+type ResourceInfo interface {
+	GetRequest() resource.Quantity
+	GetLimit() resource.Quantity
+	GetUsage() float64
+	SetUsage(usage float64)
+}
+
+// ContainerResourceInfo is a generic container resource info.
+type ContainerResourceInfo[T ResourceInfo] struct {
+	Request resource.Quantity
+	Limit   resource.Quantity
+	Usage   float64
+}
+
+func (c ContainerResourceInfo[T]) GetRequest() resource.Quantity {
+	return c.Request
+}
+
+func (c ContainerResourceInfo[T]) GetLimit() resource.Quantity {
+	return c.Limit
+}
+
+func (c ContainerResourceInfo[T]) GetUsage() float64 {
+	return c.Usage
+}
+func (c ContainerResourceInfo[T]) SetUsage(usage float64) {
+	c.Usage = usage
+}
+
+
+// PodResourceInfo represents the resource information for a pod.
+type PodResourceInfo[T ResourceInfo] struct {
+	ContainerInfoLists        map[string]T
+	ContainerMaxResourceUsage map[string]float64
+}
+
+// ResourceQuery represents a query for a specific resource.
+type ResourceQuery[T ResourceInfo] interface {
+	GetPodMax(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) error
+	GetPodResourceInfo() PodResourceInfo[T]
+}
+
+// PodResourceQuery is a generic struct for querying pod resources.
+type PodResourceQuery[T ResourceInfo] struct {
+	PodResourceInfo PodResourceInfo[T]
+	QueryTemplate   string
+	IsRate          bool
+}
+
+func (podResource *PodResourceQuery[T]) GetPodResourceInfo() PodResourceInfo[T] {
+	return podResource.PodResourceInfo
+}
+
+// GetPodMax retrieves the maximum resource usage for a pod's containers.
+func (podResource *PodResourceQuery[T]) GetPodMax(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) error {
+	egContainer, egCtxContainer := errgroup.WithContext(ctx)
+	egContainer.SetLimit(concurrentlimit)
+
+	containerInfoMap := make(map[string]T)
+	var containerInfoSyncMap sync.Map
+
+	for _, container := range pod.Spec.Containers {
+		egContainer.Go(func() error {
+			var containerInfo T
+			switch any(containerInfo).(type) {
+			case ContainerCpuResourceInfo:
+				cpuInfo := ContainerCpuResourceInfo{}
+				cpuInfo.Request = container.Resources.Requests.Cpu().DeepCopy()
+				cpuInfo.Limit = container.Resources.Limits.Cpu().DeepCopy()
+				containerInfo = any(cpuInfo).(T)
+
+
+			case ContainerMemoryResourceInfo:
+				containerInfo = any(ContainerMemoryResourceInfo{
+					ContainerResourceInfo: ContainerResourceInfo[ContainerMemoryResourceInfo]{
+						Request: container.Resources.Requests.Memory().DeepCopy(),
+						Limit:   container.Resources.Limits.Memory().DeepCopy(),
+					},
+				}).(T)
+			default:
+				return fmt.Errorf("unsupported resource type")
+			}
+
+			query := fmt.Sprintf(podResource.QueryTemplate, container.Name, pod.Name, namespace, runningdays)
+			if podResource.IsRate {
+				query = fmt.Sprintf("avg_over_time(rate(%s[5m])[%dd:5m])", query, runningdays)
+			} else {
+				query = fmt.Sprintf("max(max_over_time(%s[%dd:1m]))", query, runningdays)
+			}
+
+			usage, err := Query(v1api, egCtxContainer, query)
+			if err != nil {
+				return err
+			}
+			if usage != model.ZeroSample.Value {
+				log.Debug().Msgf("in namespace %s pod %s container %s resource usage is %f", namespace, pod.Name, container.Name, usage)
+				containerInfo.SetUsage(float64(usage))
+				containerInfoSyncMap.LoadOrStore(container.Name, containerInfo)
+			}
+
+			return nil
+		})
+	}
+
+	err := egContainer.Wait()
+	if err != nil {
+		return err
+	}
+
+	containerInfoSyncMap.Range(func(key, value interface{}) bool {
+		containerInfoMap[key.(string)] = value.(T)
+		return true
+	})
+
+	podResource.PodResourceInfo.ContainerInfoLists = containerInfoMap
+	return nil
+}
+
+// GetPodsMaxContainerResourceUsage retrieves the maximum resource usage for all containers in a list of pods.
+func GetPodsMaxContainerResourceUsage[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string, newQuery func() *Q) (map[string]PodResourceInfo[T], error) {
+	eg, egCtx := errgroup.WithContext(ctx)
+	eg.SetLimit(concurrentlimit)
+
+	podResourceInfoMap := make(map[string]PodResourceInfo[T])
+	var podResourceInfoSyncMap sync.Map
+
+	for _, pod := range pods.Items {
+		eg.Go(func() error {
+			runningDays := GetRunningDays(pod)
+			log.Debug().Msgf("in namespace %s pod %s running days is %d", namespace, pod.Name, runningDays)
+
+			query := *newQuery()
+			err := query.GetPodMax(pod, namespace, v1api, egCtx, runningDays)
+			if err != nil {
+				return err
+			}
+			podResourceInfoSyncMap.LoadOrStore(pod.Name, query.GetPodResourceInfo())
+			return nil
+		})
+	}
+
+	if err := eg.Wait(); err != nil {
+		return nil, err
+	}
+
+	podResourceInfoSyncMap.Range(func(key, value interface{}) bool {
+		podResourceInfoMap[key.(string)] = value.(PodResourceInfo[T])
+		return true
+	})
+
+	containerMaxResourceUsage := make(map[string]float64)
+	for _, podResourceInfo := range podResourceInfoMap {
+		for containerName, containerInfo := range podResourceInfo.ContainerInfoLists {
+			containerMaxResourceUsage[containerName] = math.Max(containerInfo.GetUsage(), containerMaxResourceUsage[containerName])
+		}
+	}
+
+	for podName, podResourceInfo := range podResourceInfoMap {
+		podResourceInfo.ContainerMaxResourceUsage = containerMaxResourceUsage
+		podResourceInfoMap[podName] = podResourceInfo
+	}
+
+	return podResourceInfoMap, nil
+}
+
+// ContainerCpuResourceInfo represents the CPU resource information for a container.
+type ContainerCpuResourceInfo struct {
+	ContainerResourceInfo[ContainerCpuResourceInfo] 
+}
+
+// PodCpuInfo represents the CPU resource information for a pod.
+type PodCpuInfo struct {
+	PodResourceInfo[ContainerCpuResourceInfo]
+}
+
+// PodCpuQuery represents a query for CPU resources.
+type PodCpuQuery struct {
+	PodResourceQuery[ContainerCpuResourceInfo]
+}
+
+
+// NewPodCpuQuery creates a new PodCpuQuery.
+func NewPodCpuQuery() *PodCpuQuery {
+	return &PodCpuQuery{
+		PodResourceQuery: PodResourceQuery[ContainerCpuResourceInfo]{
+			QueryTemplate: "container_cpu_usage_seconds_total{container='%s',pod='%s', container!='POD',image!='',namespace='%s'}",
+			IsRate:        true,
+		},
+	}
+}
+
+// GetPodsMaxContainerCpuUsage retrieves the maximum CPU usage for all containers in a list of pods.
+func GetPodsMaxContainerCpuUsage(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string) (map[string]PodCpuInfo, error) {	
+	result, err := GetPodsMaxContainerResourceUsage(v1api, clientset, ctx, pods, namespace, NewPodCpuQuery)
+	if err != nil {
+		return nil, err
+	}
+	cpuResult := make(map[string]PodCpuInfo)
+	for k, v := range result {
+		cpuResult[k] = PodCpuInfo{PodResourceInfo: v}
+	}
+	return cpuResult, nil
+}
+
+// ContainerMemoryResourceInfo represents the memory resource information for a container.
+type ContainerMemoryResourceInfo struct {
+	ContainerResourceInfo[ContainerMemoryResourceInfo]
+}
+
+// PodMemoryInfo represents the memory resource information for a pod.
+type PodMemoryInfo struct {
+	PodResourceInfo[ContainerMemoryResourceInfo]
+}
+
+// PodMemoryQuery represents a query for memory resources.
+type PodMemoryQuery struct {
+	PodResourceQuery[ContainerMemoryResourceInfo]
+}
+
+
+
+
+// NewPodMemoryQuery creates a new PodMemoryQuery.
+func NewPodMemoryQuery() *PodMemoryQuery {
+	return &PodMemoryQuery{
+		PodResourceQuery: PodResourceQuery[ContainerMemoryResourceInfo]{
+			QueryTemplate: "container_memory_working_set_bytes{container='%s',pod='%s', container!='POD',image!='',namespace='%s'}",
+			IsRate:        false,
+		},
+	}
+}
+
+// GetPodsMaxContainerMemoryUsage retrieves the maximum memory usage for all containers in a list of pods.
+func GetPodsMaxContainerMemoryUsage(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string) (map[string]PodMemoryInfo, error) {
+	result, err := GetPodsMaxContainerResourceUsage(v1api, clientset, ctx, pods, namespace, func() *PodMemoryQuery { return NewPodMemoryQuery() })
+	if err != nil {
+		return nil, err
+	}
+	memoryResult := make(map[string]PodMemoryInfo)
+	for k, v := range result {
+		memoryResult[k] = PodMemoryInfo{PodResourceInfo: v}
+	}
+	return memoryResult, nil
+}
+
+// GetRunningDays calculates the number of days a pod has been running.
+func GetRunningDays(pod corev1.Pod) int {
+	startTime := pod.Status.StartTime
+	if startTime == nil {
+		return 1
+	}
+	runningDuration := time.Since(startTime.Time)
+	runningDays := int(runningDuration.Hours() / 24)
+	if runningDays == 0 {
+		runningDays = 1
+	}
+	return runningDays
+}
