@@ -18,7 +18,8 @@ type PodMemoryQuery struct {
 	PodMemoryInfo
 }
 
-func (podmemory PodMemoryQuery) GetPodMax(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) error {
+// 这里使用指针，否则podmemoryinfo会被复制，导致数据不对
+func (podmemory *PodMemoryQuery) GetPodMax(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) error {
 	//log.Debug().Msgf("in namespace %s pod %s running days is %d", namespace, pod.Name, runningdays)
 	egcontainer, egctxcontainer := errgroup.WithContext(ctx)
 	egcontainer.SetLimit(concurrentlimit)
@@ -38,10 +39,10 @@ func (podmemory PodMemoryQuery) GetPodMax(pod corev1.Pod, namespace string, v1ap
 			}
 			if memoryUsage != model.ZeroSample.Value {
 				log.Debug().Msgf("in namespace %s pod %s container %s memory usage is %f", namespace, pod.Name, container.Name, memoryUsage)
-				containermemoryinfosyncmap.LoadOrStore(container.Name, ContainerCpuResourceInfo{
-					RequestCpu: container.Resources.Requests.Memory(),
-					LimitCpu:   container.Resources.Limits.Memory(),
-					CpuUsage:   memoryUsage,
+				containermemoryinfosyncmap.LoadOrStore(container.Name, ContainerMemoryResourceInfo{
+					RequestMemory: container.Resources.Requests.Memory(),
+					LimitMemory:   container.Resources.Limits.Memory(),
+					MemoryUsage:   memoryUsage,
 				})
 			}
 

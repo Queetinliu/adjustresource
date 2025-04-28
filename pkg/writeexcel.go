@@ -16,6 +16,17 @@ type CpuByNameSpace struct {
 	CpuInfoList []NamespaceCpuInfo
 }
 
+type MemoryByNameSpace struct {
+	Filename    string
+	MemoryInfoList []NamespaceMemoryInfo
+}
+
+type MemoryByUnit struct {
+	Filename    string
+	MemoryInfoList []WasteMemoryInfoUnit
+}
+
+
 type CpuByUnit struct {
 	Filename    string
 	CpuInfoList []WasteCpuInfoUnit
@@ -73,13 +84,13 @@ func (cpuns *CpuByNameSpace) WriteExcel() error {
 	count := 2
 	for _, namespacecpuinfo := range cpuns.CpuInfoList {
 		for _, deploymentcpuinfo := range namespacecpuinfo.DeploymentCpuInfoLists {
-			count, err = WriteContent(f, namespacecpuinfo.NamespaceName, deploymentcpuinfo.DeploymentName, deploymentcpuinfo.podCpuInfoLists, count)
+			count, err = WriteContentForCpu(f, namespacecpuinfo.NamespaceName, deploymentcpuinfo.DeploymentName, deploymentcpuinfo.podCpuInfoLists, count)
 			if err != nil {
 				return err
 			}
 		}
 		for _, statefulsetcpuinfo := range namespacecpuinfo.StateFulSetCpuInfoLists {
-			count, err = WriteContent(f, namespacecpuinfo.NamespaceName, statefulsetcpuinfo.StateFulSetName, statefulsetcpuinfo.PodCpuInfoLists, count)
+			count, err = WriteContentForCpu(f, namespacecpuinfo.NamespaceName, statefulsetcpuinfo.StateFulSetName, statefulsetcpuinfo.PodCpuInfoLists, count)
 			if err != nil {
 				return err
 			}
@@ -92,6 +103,41 @@ func (cpuns *CpuByNameSpace) WriteExcel() error {
 	return nil
 }
 
+func (memns *MemoryByNameSpace) WriteExcel() error {
+	f, index, err := PrepareExcel()
+	if err != nil {
+		return err
+	}
+	err = WriteExcelHeaderForMemory(f)
+	if err != nil {
+		return err
+	}
+	count := 2
+	for _, namespacememoryinfo := range memns.MemoryInfoList {
+		for _, deploymentmemoryinfo := range namespacememoryinfo.DeploymentMemoryInfoLists {
+			count, err = WriteContentForMemory(f, namespacememoryinfo.NamespaceName, deploymentmemoryinfo.DeploymentName, deploymentmemoryinfo.podMemoryInfoLists, count)
+			if err != nil {
+				return err
+			}
+		}
+		for _, statefulsetmemoryinfo := range namespacememoryinfo.StateFulSetMemoryInfoLists {
+			count, err = WriteContentForMemory(f, namespacememoryinfo.NamespaceName, statefulsetmemoryinfo.StateFulSetName, statefulsetmemoryinfo.PodMemoryInfoLists, count)
+			if err != nil {
+				return err
+			}
+
+		}
+	}
+	err = SaveExcel(f, index, memns.Filename)
+	if err != nil {
+		return err
+	}
+	return nil
+
+}
+
+
+
 func (cpuunit *CpuByUnit) WriteExcel() error {
 	f, index, err := PrepareExcel()
 	if err != nil {
@@ -103,7 +149,7 @@ func (cpuunit *CpuByUnit) WriteExcel() error {
 	}
 	count := 2
 	for _, wastecpuinfounit := range cpuunit.CpuInfoList {
-		count, err = WriteContent(f, wastecpuinfounit.NamespaceName, wastecpuinfounit.SubjectName, wastecpuinfounit.PodCpuInfoLists, count)
+		count, err = WriteContentForCpu(f, wastecpuinfounit.NamespaceName, wastecpuinfounit.SubjectName, wastecpuinfounit.PodCpuInfoLists, count)
 		if err != nil {
 			return err
 		}
@@ -114,6 +160,30 @@ func (cpuunit *CpuByUnit) WriteExcel() error {
 	}
 	return nil
 }
+
+func (memunit *MemoryByUnit) WriteExcel() error {
+	f, index, err := PrepareExcel()
+	if err != nil {
+		return err
+	}
+	err = WriteExcelHeaderForMemory(f)
+	if err != nil {
+		return err
+	}
+	count := 2
+	for _, wastememoryinfounit := range memunit.MemoryInfoList {
+		count, err = WriteContentForMemory(f, wastememoryinfounit.NamespaceName, wastememoryinfounit.SubjectName, wastememoryinfounit.PodMemoryInfoLists, count)
+		if err!= nil {
+			return err
+		}
+	}
+	err = SaveExcel(f, index, memunit.Filename)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
 
 /*
 func CreateExcelByNameSpace(namespacecpuinfolists []NamespaceCpuInfo) error {
@@ -279,19 +349,19 @@ var (
 		},
 		{
 			Cell:  "E1",
-			Value: "CurrentMemoryReq",
+			Value: "CurrentMemReq",
 		},
 		{
 			Cell:  "F1",
-			Value: "SuggestedMemoryReq",
+			Value: "SuggestedMemReq",
 		},
 		{
 			Cell:  "G1",
-			Value: "CurrentMemoryLimit",
+			Value: "CurrentMemLimit",
 		},
 		{
 			Cell:  "H1",
-			Value: "SuggestedMemoryLimit",
+			Value: "SuggestedMemLimit",
 		},
 		{
 			Cell:  "I1",
@@ -318,7 +388,7 @@ func WriteExcelHeaderForMemory(file *excelize.File) error {
 	return WriteExcelHeader(file, memoryheaders)
 }
 
-func WriteContent(file *excelize.File, namespace, subjectname string, podcpuinfomap map[string]PodCpuInfo, count int) (int, error) {
+func WriteContentForCpu(file *excelize.File, namespace, subjectname string, podcpuinfomap map[string]PodCpuInfo, count int) (int, error) {
 	for _, podcpuinfo := range podcpuinfomap {
 		//suggestedcpulimit, err := GetSuggestedCpuLimit(containercpuinfo)
 		//if err != nil {
@@ -378,6 +448,68 @@ func WriteContent(file *excelize.File, namespace, subjectname string, podcpuinfo
 
 		}
 		break
+	}
+	return count, nil
+}
+
+func WriteContentForMemory(file *excelize.File, namespace, subjectname string, podmemoryinfomap map[string]PodMemoryInfo, count int) (int, error) {
+	for _, podmemoryinfo := range podmemoryinfomap {
+		//suggestedcpulimit, err := GetSuggestedCpuLimit(containercpuinfo)
+		//if err!= nil {
+		//	return err
+		//}
+		suggestedmemoryrequestmap := GetHumanReadableMemoryRequest(GetSuggestedMemoryRequest(podmemoryinfo))
+		suggestmemorylimitmap := GetSuggestedMemoryLimit(podmemoryinfo)
+		// 基于container，如果基于containerinfolists,在多副本时数据重复
+		for containername := range podmemoryinfo.ContainerMaxMemoryUsageMap {
+			cellvaluelists := []CellValue{
+				{
+					Cell:  fmt.Sprintf("A%d", count),
+					Value: count - 1,
+				},
+				{
+					Cell:  fmt.Sprintf("B%d", count),
+					Value: namespace,
+				},
+				{
+					Cell:  fmt.Sprintf("C%d", count),
+					Value: subjectname,
+				},
+				{
+					Cell:  fmt.Sprintf("D%d", count),
+					Value: containername,	
+				},
+				{
+					Cell:  fmt.Sprintf("E%d", count),
+					Value: podmemoryinfo.ContainerMemoryInfoLists[containername].RequestMemory,
+				},
+				{
+					Cell:  fmt.Sprintf("F%d", count),
+					Value: suggestedmemoryrequestmap[containername],
+				},
+				{
+					Cell:  fmt.Sprintf("G%d", count),
+					Value: podmemoryinfo.ContainerMemoryInfoLists[containername].LimitMemory,
+				},
+		{
+			Cell:  fmt.Sprintf("H%d", count),
+			Value: suggestmemorylimitmap[containername],
+			},
+			{
+				Cell:  fmt.Sprintf("I%d", count),
+				Value: CalcuateMemoryWasteByUnit(podmemoryinfomap),
+			},
+		}
+		for _, cellvalue := range cellvaluelists {
+			err := file.SetCellValue("Sheet1", cellvalue.Cell, cellvalue.Value)
+			if err != nil {
+				return count, err
+			}
+
+		}
+		count++
+	}
+	break 
 	}
 	return count, nil
 }

@@ -129,6 +129,49 @@ func GetSuggestedCpuRequest(podcpuinfo PodCpuInfo) map[string]float64 {
 	//return fmt.Sprintf("%dm", int64(math.Ceil(float64(containercpuinfo.MaxCpuUsage*1000))))
 }
 
+
+func GetSuggestedMemoryRequest(podmeminfo PodMemoryInfo) map[string]float64 {
+	suggestedmemoryrequest := make(map[string]float64)
+	for containername, maxmemoryusage := range podmeminfo.ContainerMaxMemoryUsageMap {
+		suggestedmemoryrequest[containername] = maxmemoryusage
+	}
+	return suggestedmemoryrequest
+}
+
+func GetSuggestedMemoryLimit(podmeminfo PodMemoryInfo) map[string]float64 {
+	suggestedmemorylimit := make(map[string]float64)
+	for containername, maxmemoryusage := range podmeminfo.ContainerMaxMemoryUsageMap {
+		suggestedmemorylimit[containername] = maxmemoryusage
+	}
+	return suggestedmemorylimit
+}
+
+
+func GetHumanReadableMemoryRequest(memrequest map[string]float64) map[string]string {
+	humanreadablecpureq := make(map[string]string)
+	for containername, suggestedmemreq := range memrequest {
+		humanreadablecpureq[containername] = ByteCountSI(int64(suggestedmemreq))
+	}
+	return humanreadablecpureq
+}
+
+// code from https://yourbasic.org/golang/formatting-byte-size-to-human-readable-format/
+func ByteCountSI(b int64) string {
+	const unit = 1000
+	if b < unit {
+		return fmt.Sprintf("%d B", b)
+	}
+	div, exp := int64(unit), 0
+	for n := b / unit; n >= unit; n /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %cB",
+		float64(b)/float64(div), "kMGTPE"[exp])
+}
+
+
+
 func GetHumanReadableCpuRequest(cpusuggestedcpureq map[string]float64) map[string]string {
 	humanreadablecpureq := make(map[string]string)
 	for containername, suggestedcpureq := range cpusuggestedcpureq {
@@ -168,4 +211,11 @@ func SortByNamespaceCpuWaste(nscpuinfolist []NamespaceCpuInfo) []NamespaceCpuInf
 		return CalcuateCpuWasteByNamespce(nscpuinfolist[i]) > CalcuateCpuWasteByNamespce(nscpuinfolist[j])
 	})
 	return nscpuinfolist
+}
+
+func SortByNamespaceMemoryWaste(nsmemoryinfolist []NamespaceMemoryInfo) []NamespaceMemoryInfo {
+	sort.Slice(nsmemoryinfolist, func(i, j int) bool {
+		return CalcuateMemoryWasteByNamespce(nsmemoryinfolist[i]) > CalcuateMemoryWasteByNamespce(nsmemoryinfolist[j])
+	})
+	return nsmemoryinfolist
 }

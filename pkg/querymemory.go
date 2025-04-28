@@ -14,7 +14,7 @@ import (
 )
 
 
-func QueryMmeory(clientset *kubernetes.Clientset, clusterctx string, namespaces []string) ([]NamespaceMemoryInfo, []WasteMemoryInfoUnit, error) {
+func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces []string) ([]NamespaceMemoryInfo, []WasteMemoryInfoUnit, error) {
 	ctx := context.Background()
 	v1api, err := GetPrometheusAPi(clusterctx)
 	if err != nil {
@@ -63,6 +63,7 @@ func QueryMmeory(clientset *kubernetes.Clientset, clusterctx string, namespaces 
 					if err != nil {
 						return err
 					}
+					//log.Debug().Msgf("pod memory info is %+v", podmemoryinfomap)
 					deploymemoryinfo.podMemoryInfoLists = podmemoryinfomap
 
 					deploymentname := deploymemoryinfo.DeploymentName
