@@ -64,14 +64,14 @@ func QueryAndWrite() error {
 	// get time with format YYYYMMDDHHMMSS
 	currcenttime := time.Now().Format("20060102150405")
 	// save the excel file
-	bynamespacefilename := fmt.Sprintf("%s-bynamespace.xlsx", currcenttime)
-	byunitfilename := fmt.Sprintf("%s-byunit.xlsx", currcenttime)
+	bynamespacefilename := fmt.Sprintf("%s-cpubynamespace.xlsx", currcenttime)
+	byunitfilename := fmt.Sprintf("%s-cpubyunit.xlsx", currcenttime)
 
-	var bynamespace WriteExceler = &ByNameSpace{
+	var cpubynamespace WriteExceler = &CpuByNameSpace{
 		Filename:    bynamespacefilename,
 		CpuInfoList: namespacecpuinfolist[:10],
 	}
-	err = bynamespace.WriteExcel()
+	err = cpubynamespace.WriteExcel()
 	if err != nil {
 		return err
 	}
@@ -79,11 +79,11 @@ func QueryAndWrite() error {
 		return wastecpuinfounitlists[i].WastedCpu > wastecpuinfounitlists[j].WastedCpu
 	})
 
-	var byunit WriteExceler = &ByUnit{
+	var cpubyunit WriteExceler = &CpuByUnit{
 		Filename:    byunitfilename,
 		CpuInfoList: wastecpuinfounitlists[:50],
 	}
-	err = byunit.WriteExcel()
+	err = cpubyunit.WriteExcel()
 	if err != nil {
 		return err
 	}

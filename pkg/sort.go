@@ -25,6 +25,29 @@ func CalcuateCpuWasteByNamespce(nscpuinfo NamespaceCpuInfo) float64 {
 	return count
 }
 
+func CalcuateMemoryWasteByNamespce(nsmemoryinfo NamespaceMemoryInfo) float64 {
+	count := float64(0)
+	for _, deploymentmemoryinfo := range nsmemoryinfo.DeploymentMemoryInfoLists {
+		for _, podmemoryinfo := range deploymentmemoryinfo.podMemoryInfoLists {
+			for _, containermemoryinfo := range podmemoryinfo.ContainerMemoryInfoLists {
+				count += CalcuateMemoryWaste(containermemoryinfo)
+			}
+		}
+	}
+	for _, statefulsetmemoryinfo := range nsmemoryinfo.StateFulSetMemoryInfoLists {
+		for _, podmemoryinfo := range statefulsetmemoryinfo.PodMemoryInfoLists {
+			for _, containermemoryinfo := range podmemoryinfo.ContainerMemoryInfoLists {
+				count += CalcuateMemoryWaste(containermemoryinfo)
+			}
+		}
+	}
+	return count
+}
+
+
+
+
+
 /*
 func CalcuateCpuWasteByUnit(cpuinfounit WasteCpuInfoUnit) float64 {
 	count := float64(0)
@@ -49,6 +72,20 @@ func CalcuateCpuWasteByUnit(podcpuinfomap map[string]PodCpuInfo) float64 {
 	return count
 }
 
+
+func CalcuateMemoryWasteByUnit(podmemoryinfomap map[string]PodMemoryInfo) float64 {
+	count := float64(0)
+	for _, podmemoryinfo := range podmemoryinfomap {
+		for _, containermemoryinfo := range podmemoryinfo.ContainerMemoryInfoLists {
+			count += CalcuateMemoryWaste(containermemoryinfo)
+		}
+
+	}
+	return count
+}
+
+
+
 func CalcuateCpuWaste(containercpuinfo ContainerCpuResourceInfo) float64 {
 	var wastecpu float64
 	wastecpu = containercpuinfo.RequestCpu.AsFloat64Slow() - float64(containercpuinfo.CpuUsage)
@@ -58,6 +95,18 @@ func CalcuateCpuWaste(containercpuinfo ContainerCpuResourceInfo) float64 {
 
 	return wastecpu
 }
+
+func CalcuateMemoryWaste(containermemoryinfo ContainerMemoryResourceInfo) float64 {
+	var wastememory float64
+	wastememory = containermemoryinfo.RequestMemory.AsFloat64Slow() - float64(containermemoryinfo.MemoryUsage)
+	if wastememory < 0 {
+		wastememory = 0
+	}
+
+	return wastememory
+}
+
+
 
 func GetSuggestedCpuRequest(podcpuinfo PodCpuInfo) map[string]float64 {
 	suggestedcpurequest := make(map[string]float64)

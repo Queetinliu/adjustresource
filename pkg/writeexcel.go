@@ -11,12 +11,12 @@ const (
 	excelpath = "/root/k8scpuadjust"
 )
 
-type ByNameSpace struct {
+type CpuByNameSpace struct {
 	Filename    string
 	CpuInfoList []NamespaceCpuInfo
 }
 
-type ByUnit struct {
+type CpuByUnit struct {
 	Filename    string
 	CpuInfoList []WasteCpuInfoUnit
 }
@@ -61,7 +61,7 @@ func SaveExcel(f *excelize.File, index int, filename string) error {
 
 }
 
-func (ns *ByNameSpace) WriteExcel() error {
+func (cpuns *CpuByNameSpace) WriteExcel() error {
 	f, index, err := PrepareExcel()
 	if err != nil {
 		return err
@@ -71,7 +71,7 @@ func (ns *ByNameSpace) WriteExcel() error {
 		return err
 	}
 	count := 2
-	for _, namespacecpuinfo := range ns.CpuInfoList {
+	for _, namespacecpuinfo := range cpuns.CpuInfoList {
 		for _, deploymentcpuinfo := range namespacecpuinfo.DeploymentCpuInfoLists {
 			count, err = WriteContent(f, namespacecpuinfo.NamespaceName, deploymentcpuinfo.DeploymentName, deploymentcpuinfo.podCpuInfoLists, count)
 			if err != nil {
@@ -85,14 +85,14 @@ func (ns *ByNameSpace) WriteExcel() error {
 			}
 		}
 	}
-	err = SaveExcel(f, index, ns.Filename)
+	err = SaveExcel(f, index, cpuns.Filename)
 	if err != nil {
 		return err
 	}
 	return nil
 }
 
-func (wu *ByUnit) WriteExcel() error {
+func (cpuunit *CpuByUnit) WriteExcel() error {
 	f, index, err := PrepareExcel()
 	if err != nil {
 		return err
@@ -102,13 +102,13 @@ func (wu *ByUnit) WriteExcel() error {
 		return err
 	}
 	count := 2
-	for _, wastecpuinfounit := range wu.CpuInfoList {
+	for _, wastecpuinfounit := range cpuunit.CpuInfoList {
 		count, err = WriteContent(f, wastecpuinfounit.NamespaceName, wastecpuinfounit.SubjectName, wastecpuinfounit.PodCpuInfoLists, count)
 		if err != nil {
 			return err
 		}
 	}
-	err = SaveExcel(f, index, wu.Filename)
+	err = SaveExcel(f, index,cpuunit.Filename)
 	if err != nil {
 		return err
 	}

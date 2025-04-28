@@ -60,7 +60,7 @@ type NamespaceMemoryInfo struct {
 	NamespaceName              string
 	DeploymentMemoryInfoLists  []DeploymentMemoryInfo
 	StateFulSetMemoryInfoLists []StateFulSetMemoryInfo
-	WasteMemory                float64
+	WastedMemory                float64
 }
 
 // depoyment or statefulset as the unit to calculate waste cpu
