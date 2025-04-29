@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"k8s.io/api/apps/v1"
 	"sync"
 
+	"github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
+	k8sv1 "k8s.io/api/apps/v1"
+	"reflect"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
@@ -39,17 +41,25 @@ func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces 
 			if err != nil {
 				return err
 			}
-			deployMemoryInfoList, deployWasteInfoList, err := processWorkloadsMemory(v1api, clientset, nsegctx, deployments.Items, ns, "deployment")
+			deploymentsInterface := make([]interface{}, len(deployments.Items))
+			for i, item := range deployments.Items {
+				deploymentsInterface[i] = item
+			}
+
+			deployMemoryInfoList, deployWasteInfoList, err := processWorkloadsMemory(v1api, clientset, nsegctx, deploymentsInterface, ns, "deployment")
 			if err != nil {
 				return err
 			}
-			
-			
-			deployMemoryInfoList, deployWasteInfoList, err = processWorkloadsMemory(v1api, clientset, nsegctx, deploymentInterfaces, ns, "deployment")
-			if err != nil {
-				return err
+
+			deployMemoryInfoListTyped := make([]DeploymentMemoryInfo, len(deployMemoryInfoList))
+			for i, item := range deployMemoryInfoList {
+				typedItem, ok := item.(*DeploymentMemoryInfo)
+				if !ok {
+					return fmt.Errorf("unexpected type in deployMemoryInfoList, type is %s", reflect.TypeOf(item))
+				}
+				deployMemoryInfoListTyped[i] = *typedItem
 			}
-			namespacememoryinfo.DeploymentMemoryInfoLists = deployMemoryInfoList
+			namespacememoryinfo.DeploymentMemoryInfoLists = deployMemoryInfoListTyped
 			wastememoryinfounitlists = append(wastememoryinfounitlists, deployWasteInfoList...)
 
 			// Process StatefulSets
@@ -57,12 +67,24 @@ func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces 
 			if err != nil {
 				return err
 			}
-			
-			statefulsetMemoryInfoList, statefulsetWasteInfoList, err := processWorkloadsMemory(v1api, clientset, nsegctx, statefulsets, ns, "statefulset")
+			statefulsetsInterface := make([]interface{}, len(statefulsets.Items))
+			for i, item := range statefulsets.Items {
+				statefulsetsInterface[i] = item
+			}
+
+			statefulsetMemoryInfoList, statefulsetWasteInfoList, err := processWorkloadsMemory(v1api, clientset, nsegctx, statefulsetsInterface, ns, "statefulset")
 			if err != nil {
 				return err
 			}
-			namespacememoryinfo.StateFulSetMemoryInfoLists = statefulsetMemoryInfoList
+			statefulsetMemoryInfoListTyped := make([]StateFulSetMemoryInfo, len(statefulsetMemoryInfoList))
+			for i, item := range statefulsetMemoryInfoList {
+				typedItem, ok := item.(*StateFulSetMemoryInfo)
+				if !ok {
+					return fmt.Errorf("unexpected type in statefulsetMemoryInfoList, type is %s", reflect.TypeOf(item))
+				}
+				statefulsetMemoryInfoListTyped[i] = *typedItem
+			}
+			namespacememoryinfo.StateFulSetMemoryInfoLists = statefulsetMemoryInfoListTyped
 			wastememoryinfounitlists = append(wastememoryinfounitlists, statefulsetWasteInfoList...)
 
 			namespacememoryinfo.WastedMemory = CalcuateMemoryWasteByNamespce(namespacememoryinfo)
@@ -81,7 +103,7 @@ func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces 
 }
 
 // processWorkloads processes a list of deployments or statefulsets
-func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workloads []v1.Deployment, ns string, workloadType string) ([]DeploymentMemoryInfo, []WasteMemoryInfoUnit, error) {
+func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workloads []interface{}, ns string, workloadType string) ([]interface{}, []WasteMemoryInfoUnit, error) {
 	var memoryInfoList []interface{}
 	var wasteInfoList []WasteMemoryInfoUnit
 	eg, egCtx := errgroup.WithContext(ctx)
@@ -90,10 +112,20 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 	for _, workload := range workloads {
 		workload := workload
 		eg.Go(func() error {
-			var name string
-			
-			name = workload.Name
-			selector := fmt.Sprintf("app=%s", workload.Name)
+			var name string			
+			var selector string
+			switch w := workload.(type) {
+			case k8sv1.Deployment:
+				name = w.Name
+				selector = fmt.Sprintf("app=%s", w.Name)
+			case k8sv1.StatefulSet:
+				name = w.Name
+				selector = fmt.Sprintf("app=%s", w.Name)
+			default:
+				return fmt.Errorf("unsupported workload type")
+			}
+
+
 			var singleMemoryInfo interface{}
 			switch workloadType {
 			case "deployment":
@@ -101,7 +133,6 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 			case "statefulset":
 				singleMemoryInfo = &StateFulSetMemoryInfo{StateFulSetName: name}
 			}
-
 
 			pods, err := clientset.CoreV1().Pods(ns).List(egCtx, metav1.ListOptions{LabelSelector: selector})
 			if err != nil {
@@ -137,11 +168,8 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 			}
 
 			mu.Lock()
-			if singleMemoryInfo == nil {
-				return fmt.Errorf("singleMemoryInfo is nil")
-			}
 			memoryInfoList = append(memoryInfoList, singleMemoryInfo)
-			wastememoryinfo := WasteMemoryInfoUnit{NamespaceName: ns, SubjectName: name, PodMemoryInfoLists: singleMemoryInfo.podMemoryInfoLists}
+			wastememoryinfo := WasteMemoryInfoUnit{NamespaceName: ns, SubjectName: name, PodMemoryInfoLists: podMemoryInfoLists}
 			wastememoryinfo.WastedMemory = CalcuateMemoryWasteByUnit(wastememoryinfo.PodMemoryInfoLists)
 			wasteInfoList = append(wasteInfoList, wastememoryinfo)
 			mu.Unlock()

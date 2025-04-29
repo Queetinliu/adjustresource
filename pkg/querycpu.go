@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"reflect"
 	"sync"
 
 	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
@@ -39,11 +40,25 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 			if err != nil {
 				return err
 			}
-			deployCpuInfoList, deployWasteInfoList, err := processWorkloads(v1api, clientset, nsegctx, deployments.Items, ns, "deployment")
+			deploymentsInterface := make([]interface{}, len(deployments.Items))
+			for i, item := range deployments.Items {
+				deploymentsInterface[i] = item
+			}
+
+			deployCpuInfoList, deployWasteInfoList, err := processWorkloads(v1api, clientset, nsegctx, deploymentsInterface, ns, "deployment")
 			if err != nil {
 				return err
 			}
-			namespacecpuinfo.DeploymentCpuInfoLists = deployCpuInfoList
+			deployCpuInfoListTyped := make([]DeploymentCpuInfo, len(deployCpuInfoList))
+			for i, item := range deployCpuInfoList {
+				typedItem, ok := item.(*DeploymentCpuInfo)
+				if !ok {
+					return fmt.Errorf("unexpected type in deployCpuInfoList, type is %s", reflect.TypeOf(item))
+				}
+				deployCpuInfoListTyped[i] = *typedItem
+			}
+
+			namespacecpuinfo.DeploymentCpuInfoLists = deployCpuInfoListTyped
 			wastecpuinfounitlists = append(wastecpuinfounitlists, deployWasteInfoList...)
 
 			// Process StatefulSets
@@ -51,7 +66,12 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 			if err != nil {
 				return err
 			}
-			statefulsetCpuInfoList, statefulsetWasteInfoList, err := processWorkloads(v1api, clientset, nsegctx, statefulsets.Items, ns, "statefulset")
+			statefulsetsInterface := make([]interface{}, len(statefulsets.Items))
+			for i, item := range statefulsets.Items {
+				statefulsetsInterface[i] = item
+			}
+
+			statefulsetCpuInfoList, statefulsetWasteInfoList, err := processWorkloads(v1api, clientset, nsegctx, statefulsetsInterface, ns, "statefulset")
 			if err != nil {
 				return err
 			}
@@ -59,7 +79,7 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 			for i, item := range statefulsetCpuInfoList {
 				typedItem, ok := item.(*StateFulSetCpuInfo)
 				if !ok {
-					return fmt.Errorf("unexpected type in statefulsetCpuInfoList")
+					return fmt.Errorf("unexpected type in statefulsetCpuInfoList, type is %s", reflect.TypeOf(item))
 				}
 				statefulsetCpuInfoListTyped[i] = *typedItem
 			}

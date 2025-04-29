@@ -3,7 +3,7 @@ package pkg
 import (
 )
 
-const concurrentlimit = 50
+
 
 /*
 type ContainerCpuResourceInfo struct {
