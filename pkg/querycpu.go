@@ -177,7 +177,7 @@ func logCpuUsage(ns string, workloadType string, name string, podCpuInfoLists ma
 	for podname, podinfo := range podCpuInfoLists {
 		for containername, containerinfo := range podinfo.ContainerInfoLists {
 			log.Debug().Msgf("in namespace %s %s %s pod %s container %s cpu info is %+v", ns, workloadType, name, podname, containername, containerinfo)
-			log.Debug().Msgf("in namespace %s %s %s pod %s waste cpu is %f", ns, workloadType, name, podname, CalcuateCpuWaste(containerinfo))
+			log.Debug().Msgf("in namespace %s %s %s pod %s waste cpu is %f", ns, workloadType, name, podname, CalcuateCpuWaste(*containerinfo))
 		}
 	}
 	for podname, podinfo := range podCpuInfoLists {

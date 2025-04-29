@@ -12,14 +12,14 @@ func CalcuateCpuWasteByNamespce(nscpuinfo NamespaceCpuInfo) float64 {
 	for _, deploymentcpuinfo := range nscpuinfo.DeploymentCpuInfoLists {
 		for _, podcpuinfo := range deploymentcpuinfo.podCpuInfoLists {
 			for _, containercpuinfo := range podcpuinfo.ContainerInfoLists{
-				count += CalcuateCpuWaste(containercpuinfo)
+				count += CalcuateCpuWaste(*containercpuinfo)
 			}
 		}
 	}
 	for _, statefulsetcpuinfo := range nscpuinfo.StateFulSetCpuInfoLists {
 		for _, podcpuinfo := range statefulsetcpuinfo.PodCpuInfoLists {
 			for _, containercpuinfo := range podcpuinfo.ContainerInfoLists {
-				count += CalcuateCpuWaste(containercpuinfo)
+				count += CalcuateCpuWaste(*containercpuinfo)
 			}
 		}
 	}
@@ -32,14 +32,14 @@ func CalcuateMemoryWasteByNamespce(nsmemoryinfo NamespaceMemoryInfo) float64 {
 	for _, deploymentmemoryinfo := range nsmemoryinfo.DeploymentMemoryInfoLists {
 		for _, podmemoryinfo := range deploymentmemoryinfo.podMemoryInfoLists {
 			for _, containermemoryinfo := range podmemoryinfo.ContainerInfoLists {
-				count += CalcuateMemoryWaste(containermemoryinfo)
+				count += CalcuateMemoryWaste(*containermemoryinfo)
 			}
 		}
 	}
 	for _, statefulsetmemoryinfo := range nsmemoryinfo.StateFulSetMemoryInfoLists {
 		for _, podmemoryinfo := range statefulsetmemoryinfo.PodMemoryInfoLists {
 			for _, containermemoryinfo := range podmemoryinfo.ContainerInfoLists {
-				count += CalcuateMemoryWaste(containermemoryinfo)
+				count += CalcuateMemoryWaste(*containermemoryinfo)
 			}
 		}
 	}
@@ -51,7 +51,7 @@ func CalcuateCpuWasteByUnit(podcpuinfomap map[string]PodCpuInfo) float64 {
 	count := float64(0)
 	for _, podcpuinfo := range podcpuinfomap {
 		for _, containercpuinfo := range podcpuinfo.ContainerInfoLists {
-			count += CalcuateCpuWaste(containercpuinfo)
+			count += CalcuateCpuWaste(*containercpuinfo)
 		}
 	}
 	return count
@@ -62,7 +62,7 @@ func CalcuateMemoryWasteByUnit(podmemoryinfomap map[string]PodMemoryInfo) float6
 	count := float64(0)
 	for _, podmemoryinfo := range podmemoryinfomap {
 		for _, containermemoryinfo := range podmemoryinfo.ContainerInfoLists {
-			count += CalcuateMemoryWaste(containermemoryinfo)
+			count += CalcuateMemoryWaste(*containermemoryinfo)
 		}
 	}
 	return count

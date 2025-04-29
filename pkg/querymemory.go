@@ -147,7 +147,7 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 			if err != nil {
 				return err
 			}
-
+            log.Debug().Msgf("the podMemoryInfoLists is %+v", podMemoryInfoLists)
 			switch c := singleMemoryInfo.(type) {
 			case *DeploymentMemoryInfo:
 				c.podMemoryInfoLists = podMemoryInfoLists
@@ -158,7 +158,7 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 			for podname, podinfo := range podMemoryInfoLists {
 				for containername, containerinfo := range podinfo.ContainerInfoLists {
 					log.Debug().Msgf("in namespace %s %s %s pod %s container %s memory info is %+v", ns, workloadType, name, podname, containername, containerinfo)
-					log.Debug().Msgf("in namespace %s %s %s pod %s waste memory is %f", ns, workloadType, name, podname, CalcuateMemoryWaste(containerinfo))
+					log.Debug().Msgf("in namespace %s %s %s pod %s waste memory is %f", ns, workloadType, name, podname, CalcuateMemoryWaste(*containerinfo))
 				}
 			}
 			for podname, podinfo := range podMemoryInfoLists {
