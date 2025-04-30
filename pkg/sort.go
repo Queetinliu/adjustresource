@@ -9,14 +9,14 @@ import (
 // CalcuateCpuWasteByNamespce calculates the total CPU waste for a namespace.
 func CalcuateCpuWasteByNamespce(nscpuinfo NamespaceCpuInfo) float64 {
 	count := float64(0)
-	for _, deploymentcpuinfo := range nscpuinfo.DeploymentCpuInfoLists {
-		for _, podcpuinfo := range deploymentcpuinfo.podCpuInfoLists {
+	for _, deploymentcpuinfo := range nscpuinfo.CpuInfoLists {
+		for _, podcpuinfo := range deploymentcpuinfo.PodCpuInfoLists {
 			for _, containercpuinfo := range podcpuinfo.ContainerInfoLists{
 				count += CalcuateCpuWaste(*containercpuinfo)
 			}
 		}
 	}
-	for _, statefulsetcpuinfo := range nscpuinfo.StateFulSetCpuInfoLists {
+	for _, statefulsetcpuinfo := range nscpuinfo.CpuInfoLists {
 		for _, podcpuinfo := range statefulsetcpuinfo.PodCpuInfoLists {
 			for _, containercpuinfo := range podcpuinfo.ContainerInfoLists {
 				count += CalcuateCpuWaste(*containercpuinfo)

@@ -25,8 +25,10 @@ type ResourceInfo interface {
 	GetUsage() float64
 	SetUsage(usage float64)
 }
+// 因为有setusage方法，后面必须使用receiver pointer实现接口，否则就是unused field write,struct体就是空。
 
 // ContainerResourceInfo is a generic container resource info.
+//  这里使用接口作为泛型的类型约束.
 type ContainerResourceInfo[T ResourceInfo] struct {
 	Request resource.Quantity
 	Limit   resource.Quantity
@@ -61,22 +63,6 @@ func (containercpuinfo *ContainerCpuResourceInfo) SetUsage(usage float64) {
 }
 
 
-/*
-func (c *ContainerResourceInfo[T]) GetRequest() resource.Quantity {
-	return c.Request
-}
-
-func (c ContainerResourceInfo[T]) GetLimit() resource.Quantity {
-	return c.Limit
-}
-
-func (c ContainerResourceInfo[T]) GetUsage() float64 {
-	return c.Usage
-}
-func (c ContainerResourceInfo[T]) SetUsage(usage float64) {
-	c.Usage = usage
-}
-	*/
 
 // PodResourceInfo represents the resource information for a pod.
 type PodResourceInfo[T ResourceInfo] struct {
@@ -220,6 +206,9 @@ func GetPodsMaxContainerResourceUsage[T ResourceInfo, Q ResourceQuery[T]](v1api 
 }
 
 // ContainerCpuResourceInfo represents the CPU resource information for a container.
+// 这里即使用了嵌套结构体，又使用了泛型。这里ContainerCpuResourceinfo必须满足ResourceInfo约束，
+// 也就是要实现那些方法
+// 因为使用的receiver pointer实现的，因此这里必须使用*
 type ContainerCpuResourceInfo struct {
 	ContainerResourceInfo[*ContainerCpuResourceInfo] 
 }
@@ -259,10 +248,12 @@ func GetPodsMaxContainerCpuUsage(v1api v1.API, clientset *kubernetes.Clientset, 
 	if err != nil {
 		return nil, err
 	}
+	//log.Debug().Msgf("the query cpu result is %+v", result)
 	cpuResult := make(map[string]PodCpuInfo)
 	for k, v := range result {
 		cpuResult[k] = PodCpuInfo{PodResourceInfo: v}
 	}
+	//log.Debug().Msgf("the cpu result is %+v", cpuResult)
 	return cpuResult, nil
 }
 

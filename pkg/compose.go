@@ -70,22 +70,13 @@ func QueryAndWrite() error {
 	}
 	return nil
 
-	/*
-		// write the result to a file
-		err = CreateExcelByNameSpace(namespacecpuinfolist[:10])
-		if err != nil {
-			return err
-		}
-
-
-		err = WriteExcelByUnit(wastecpuinfounitlists[:50])
-		if err != nil {
-			return err
-		}
-		return nil
-	*/
 
 }
+
+
+
+
+
 
 func GetCpuWaste(clientset *kubernetes.Clientset, clusterctx *string, namespaces []string) error {
 	namespacecpuinfolist, wastecpuinfounitlists, err := Querycpu(clientset, *clusterctx, namespaces)

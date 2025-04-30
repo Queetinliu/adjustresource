@@ -3,47 +3,30 @@ package pkg
 import (
 )
 
+type CpuInfo struct {
+	WorkLoadType string 
+    PodCpuInfoLists map[string]PodCpuInfo // podname and container cpu info map
+	WorkLoadName string
+}
 
 
 /*
-type ContainerCpuResourceInfo struct {
-	RequestCpu *resource.Quantity
-	LimitCpu   *resource.Quantity
-	CpuUsage   model.SampleValue
-}
-
-type ContainerMemoryResourceInfo struct {
-	RequestMemory *resource.Quantity
-	LimitMemory   *resource.Quantity
-	MemoryUsage   model.SampleValue
-}
-
-type PodCpuInfo struct {
-	ContainerMaxCpuUsageMap map[string]float64                  // container and max cpu usage map
-	ContainerCpuInfoLists   map[string]ContainerCpuResourceInfo // container and cpu request and limit map
-}
-
-type PodMemoryInfo struct {
-	ContainerMaxMemoryUsageMap map[string]float64                     // container and max memory usage map
-	ContainerMemoryInfoLists   map[string]ContainerMemoryResourceInfo // container and memory request and limit map
-}
-*/
 type DeploymentCpuInfo struct {
 	DeploymentName  string
 	podCpuInfoLists map[string]PodCpuInfo // podname and container cpu info map
 }
-
+*/
 
 type DeploymentMemoryInfo struct {
 	DeploymentName     string
 	podMemoryInfoLists map[string]PodMemoryInfo // podname and container memory info map
 }
-
+/*
 type StateFulSetCpuInfo struct {
 	StateFulSetName string
 	PodCpuInfoLists map[string]PodCpuInfo
 }
-
+*/
 type StateFulSetMemoryInfo struct {
 	StateFulSetName    string
 	PodMemoryInfoLists map[string]PodMemoryInfo
@@ -51,8 +34,7 @@ type StateFulSetMemoryInfo struct {
 
 type NamespaceCpuInfo struct {
 	NamespaceName           string
-	DeploymentCpuInfoLists  []DeploymentCpuInfo
-	StateFulSetCpuInfoLists []StateFulSetCpuInfo
+	CpuInfoLists  []CpuInfo
 	WastedCpu               float64
 }
 

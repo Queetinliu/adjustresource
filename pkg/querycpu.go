@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sync/errgroup"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
+	k8sv1 "k8s.io/api/apps/v1"
 )
 
 func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []string) ([]NamespaceCpuInfo, []WasteCpuInfoUnit, error) {
@@ -49,16 +50,19 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 			if err != nil {
 				return err
 			}
-			deployCpuInfoListTyped := make([]DeploymentCpuInfo, len(deployCpuInfoList))
-			for i, item := range deployCpuInfoList {
-				typedItem, ok := item.(*DeploymentCpuInfo)
+			//deployCpuInfoListTyped := make([]CpuInfo, len(deployCpuInfoList))
+			for _, item := range deployCpuInfoList {
+				typedItem, ok := item.(*CpuInfo)
 				if !ok {
 					return fmt.Errorf("unexpected type in deployCpuInfoList, type is %s", reflect.TypeOf(item))
 				}
-				deployCpuInfoListTyped[i] = *typedItem
+				nsmu.Lock()
+				defer nsmu.Unlock()
+				namespacecpuinfo.CpuInfoLists = append(namespacecpuinfo.CpuInfoLists, *typedItem)
+				//deployCpuInfoListTyped[i] = *typedItem
 			}
-
-			namespacecpuinfo.DeploymentCpuInfoLists = deployCpuInfoListTyped
+            //log.Debug().Msgf("the deployCpuInfoListTyped is %#v", deployCpuInfoListTyped)
+			//namespacecpuinfo.CpuInfoLists = append(namespacecpuinfo.CpuInfoLists, deployCpuInfoListTyped)
 			wastecpuinfounitlists = append(wastecpuinfounitlists, deployWasteInfoList...)
 
 			// Process StatefulSets
@@ -75,18 +79,21 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 			if err != nil {
 				return err
 			}
-			statefulsetCpuInfoListTyped := make([]StateFulSetCpuInfo, len(statefulsetCpuInfoList))
-			for i, item := range statefulsetCpuInfoList {
-				typedItem, ok := item.(*StateFulSetCpuInfo)
+			//statefulsetCpuInfoListTyped := make([]CpuInfo, len(statefulsetCpuInfoList))
+			for _, item := range statefulsetCpuInfoList {
+				typedItem, ok := item.(*CpuInfo)
 				if !ok {
 					return fmt.Errorf("unexpected type in statefulsetCpuInfoList, type is %s", reflect.TypeOf(item))
 				}
-				statefulsetCpuInfoListTyped[i] = *typedItem
+				namespacecpuinfo.CpuInfoLists = append(namespacecpuinfo.CpuInfoLists, *typedItem)
+				//statefulsetCpuInfoListTyped[i] = *typedItem
 			}
-			namespacecpuinfo.StateFulSetCpuInfoLists = statefulsetCpuInfoListTyped
+			//log.Debug().Msgf("the statefulsetCpuInfoListTyped is %#v", statefulsetCpuInfoListTyped)
+			//namespacecpuinfo.CpuInfoLists = statefulsetCpuInfoListTyped
 			wastecpuinfounitlists = append(wastecpuinfounitlists, statefulsetWasteInfoList...)
 
 			namespacecpuinfo.WastedCpu = CalcuateCpuWasteByNamespce(namespacecpuinfo)
+			log.Debug().Msgf("the namespacecpuinfo is %#v", namespacecpuinfo)
 			nsmu.Lock()
 			namespacecpuinfolist = append(namespacecpuinfolist, namespacecpuinfo)
 			nsmu.Unlock()
@@ -114,26 +121,27 @@ func processWorkloads(v1api v1.API, clientset *kubernetes.Clientset, ctx context
 			var name string
 			var selector string
 			switch w := workload.(type) {
-			case *metav1.PartialObjectMetadata:
+			case k8sv1.Deployment:
 				name = w.Name
 				selector = fmt.Sprintf("app=%s", w.Name)
-			case metav1.Object:
-				name = w.GetName()
-				selector = fmt.Sprintf("app=%s", w.GetName())
-
+			case k8sv1.StatefulSet:
+				name = w.Name
+				selector = fmt.Sprintf("app=%s", w.Name)
 			default:
+				log.Debug().Msgf("the workload type is %s", w)
 				return fmt.Errorf("unsupported workload type")
 			}
 
 			var singleCpuInfo interface{}
 			var podCpuInfoLists map[string]PodCpuInfo
 			var err error
-			switch workloadType {
-			case "deployment":
-				singleCpuInfo = &DeploymentCpuInfo{DeploymentName: name}
-			case "statefulset":
-				singleCpuInfo = &StateFulSetCpuInfo{StateFulSetName: name}
-			}
+			singleCpuInfo = &CpuInfo{WorkLoadType: workloadType, WorkLoadName: name}
+			//switch workloadType {
+			//case "deployment":
+			//	singleCpuInfo = &CpuInfo{WorkLoadName: name, WorkLoadType: workloadType}
+			//case "statefulset":
+			//	singleCpuInfo = &StateFulSetCpuInfo{StateFulSetName: name}
+			//}
 
 			pods, err := clientset.CoreV1().Pods(ns).List(egCtx, metav1.ListOptions{LabelSelector: selector})
 			if err != nil {
@@ -149,13 +157,14 @@ func processWorkloads(v1api v1.API, clientset *kubernetes.Clientset, ctx context
 			if err != nil {
 				return err
 			}
-
-			switch c := singleCpuInfo.(type) {
-			case *DeploymentCpuInfo:
-				c.podCpuInfoLists = podCpuInfoLists
-			case *StateFulSetCpuInfo:
-				c.PodCpuInfoLists = podCpuInfoLists
-			}
+            //c.podCpuInfoLists = podCpuInfoLists
+			//switch c := singleCpuInfo.(type) {
+			//case *DeploymentCpuInfo:
+			//	c.podCpuInfoLists = podCpuInfoLists
+			//case *StateFulSetCpuInfo:
+			//	c.PodCpuInfoLists = podCpuInfoLists
+			//}
+			singleCpuInfo.(*CpuInfo).PodCpuInfoLists = podCpuInfoLists
 
 			logCpuUsage(ns, workloadType, name, podCpuInfoLists)
 			mu.Lock()

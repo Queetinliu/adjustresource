@@ -83,14 +83,14 @@ func (cpuns *CpuByNameSpace) WriteExcel() error {
 	}
 	count := 2
 	for _, namespacecpuinfo := range cpuns.CpuInfoList {
-		for _, deploymentcpuinfo := range namespacecpuinfo.DeploymentCpuInfoLists {
-			count, err = WriteContentForCpu(f, namespacecpuinfo.NamespaceName, deploymentcpuinfo.DeploymentName, deploymentcpuinfo.podCpuInfoLists, count)
+		for _, deploymentcpuinfo := range namespacecpuinfo.CpuInfoLists {
+			count, err = WriteContentForCpu(f, namespacecpuinfo.NamespaceName, deploymentcpuinfo.WorkLoadName, deploymentcpuinfo.PodCpuInfoLists, count)
 			if err != nil {
 				return err
 			}
 		}
-		for _, statefulsetcpuinfo := range namespacecpuinfo.StateFulSetCpuInfoLists {
-			count, err = WriteContentForCpu(f, namespacecpuinfo.NamespaceName, statefulsetcpuinfo.StateFulSetName, statefulsetcpuinfo.PodCpuInfoLists, count)
+		for _, statefulsetcpuinfo := range namespacecpuinfo.CpuInfoLists {
+			count, err = WriteContentForCpu(f, namespacecpuinfo.NamespaceName, statefulsetcpuinfo.WorkLoadName, statefulsetcpuinfo.PodCpuInfoLists, count)
 			if err != nil {
 				return err
 			}
