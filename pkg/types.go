@@ -3,59 +3,49 @@ package pkg
 import (
 )
 
+type WorkLoad struct {
+	Type string
+	Name string
+}
+
+
 type CpuInfo struct {
-	WorkLoadType string 
+	WorkLoad
     PodCpuInfoLists map[string]PodCpuInfo // podname and container cpu info map
-	WorkLoadName string
 }
 
+type MemoryInfo struct {
+	WorkLoad
+    PodMemoryInfoLists map[string]PodMemoryInfo // podname and container memory info map
+}
 
-/*
-type DeploymentCpuInfo struct {
-	DeploymentName  string
-	podCpuInfoLists map[string]PodCpuInfo // podname and container cpu info map
+type NameSpaceWasted struct {
+	Name string
+	Wasted float64
 }
-*/
 
-type DeploymentMemoryInfo struct {
-	DeploymentName     string
-	podMemoryInfoLists map[string]PodMemoryInfo // podname and container memory info map
-}
-/*
-type StateFulSetCpuInfo struct {
-	StateFulSetName string
-	PodCpuInfoLists map[string]PodCpuInfo
-}
-*/
-type StateFulSetMemoryInfo struct {
-	StateFulSetName    string
-	PodMemoryInfoLists map[string]PodMemoryInfo
+type NameSpaceWastedWithSubjectName struct {
+	NameSpaceWasted
+	SubjectName string
 }
 
 type NamespaceCpuInfo struct {
-	NamespaceName           string
+	NameSpaceWasted
 	CpuInfoLists  []CpuInfo
-	WastedCpu               float64
 }
 
 type NamespaceMemoryInfo struct {
-	NamespaceName              string
-	DeploymentMemoryInfoLists  []DeploymentMemoryInfo
-	StateFulSetMemoryInfoLists []StateFulSetMemoryInfo
-	WastedMemory                float64
+	NameSpaceWasted
+	MemoryInfoLists []MemoryInfo
 }
 
 // depoyment or statefulset as the unit to calculate waste cpu
 type WasteCpuInfoUnit struct {
-	NamespaceName   string
-	SubjectName     string
 	PodCpuInfoLists map[string]PodCpuInfo // pod name and container cpu info map
-	WastedCpu       float64
+    NameSpaceWastedWithSubjectName
 }
 
 type WasteMemoryInfoUnit struct {
-	NamespaceName      string
-	SubjectName        string
 	PodMemoryInfoLists map[string]PodMemoryInfo // pod name and container memory
-	WastedMemory       float64
+	NameSpaceWastedWithSubjectName
 }

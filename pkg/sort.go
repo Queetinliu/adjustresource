@@ -6,89 +6,53 @@ import (
 	"sort"
 )
 
-// CalcuateCpuWasteByNamespce calculates the total CPU waste for a namespace.
-func CalcuateCpuWasteByNamespce(nscpuinfo NamespaceCpuInfo) float64 {
-	count := float64(0)
-	for _, deploymentcpuinfo := range nscpuinfo.CpuInfoLists {
-		for _, podcpuinfo := range deploymentcpuinfo.PodCpuInfoLists {
-			for _, containercpuinfo := range podcpuinfo.ContainerInfoLists{
-				count += CalcuateCpuWaste(*containercpuinfo)
+func CalcuateWasteByNamespace(resourceinfo interface{}) float64 {
+	sum := float64(0)
+     switch t := resourceinfo.(type) {
+	case NamespaceCpuInfo:
+		for _,cpuinfo := range t.CpuInfoLists {
+			for _, podcpuinfo := range cpuinfo.PodCpuInfoLists {
+				for _,containercpuinfo := range podcpuinfo.ContainerInfoLists {
+					sum += CalcuateWaste(containercpuinfo)
+				}
 			}
 		}
+		
+	case NamespaceMemoryInfo:
+		for _, memoryinfo := range t.MemoryInfoLists {
+			for _, podmemoryinfo := range memoryinfo.PodMemoryInfoLists {
+				for _, containermemoryinfo := range podmemoryinfo.ContainerInfoLists{
+					sum += CalcuateWaste(containermemoryinfo)
+				}
+			}
+		}
+		
+	default:
+		return 0
 	}
-	for _, statefulsetcpuinfo := range nscpuinfo.CpuInfoLists {
-		for _, podcpuinfo := range statefulsetcpuinfo.PodCpuInfoLists {
-			for _, containercpuinfo := range podcpuinfo.ContainerInfoLists {
-				count += CalcuateCpuWaste(*containercpuinfo)
-			}
-		}
+	return sum
+}
+
+func CalcuateWasteByUnit[T ResourceInfo](podresourceinfomap map[string]PodResourceInfo[T]) float64 {
+sum := float64(0)
+for _, resourceinfo := range podresourceinfomap {
+	for _,containerinfo := range resourceinfo.ContainerInfoLists {
+		sum += CalcuateWaste(containerinfo)
+	}
+}
+return sum
+}
+
+func CalcuateWaste(resourceinfo ResourceInfo) float64 {
+	var count float64
+    request := resourceinfo.GetRequest()
+	count = (&request).AsApproximateFloat64()- resourceinfo.GetUsage()
+	if count < 0 {
+		count = 0
 	}
 	return count
 }
 
-// CalcuateMemoryWasteByNamespce calculates the total memory waste for a namespace.
-func CalcuateMemoryWasteByNamespce(nsmemoryinfo NamespaceMemoryInfo) float64 {
-	count := float64(0)
-	for _, deploymentmemoryinfo := range nsmemoryinfo.DeploymentMemoryInfoLists {
-		for _, podmemoryinfo := range deploymentmemoryinfo.podMemoryInfoLists {
-			for _, containermemoryinfo := range podmemoryinfo.ContainerInfoLists {
-				count += CalcuateMemoryWaste(*containermemoryinfo)
-			}
-		}
-	}
-	for _, statefulsetmemoryinfo := range nsmemoryinfo.StateFulSetMemoryInfoLists {
-		for _, podmemoryinfo := range statefulsetmemoryinfo.PodMemoryInfoLists {
-			for _, containermemoryinfo := range podmemoryinfo.ContainerInfoLists {
-				count += CalcuateMemoryWaste(*containermemoryinfo)
-			}
-		}
-	}
-	return count
-}
-
-// CalcuateCpuWasteByUnit calculates the total CPU waste for a unit (map of PodCpuInfo).
-func CalcuateCpuWasteByUnit(podcpuinfomap map[string]PodCpuInfo) float64 {
-	count := float64(0)
-	for _, podcpuinfo := range podcpuinfomap {
-		for _, containercpuinfo := range podcpuinfo.ContainerInfoLists {
-			count += CalcuateCpuWaste(*containercpuinfo)
-		}
-	}
-	return count
-}
-
-// CalcuateMemoryWasteByUnit calculates the total memory waste for a unit (map of PodMemoryInfo).
-func CalcuateMemoryWasteByUnit(podmemoryinfomap map[string]PodMemoryInfo) float64 {
-	count := float64(0)
-	for _, podmemoryinfo := range podmemoryinfomap {
-		for _, containermemoryinfo := range podmemoryinfo.ContainerInfoLists {
-			count += CalcuateMemoryWaste(*containermemoryinfo)
-		}
-	}
-	return count
-}
-
-// CalcuateCpuWaste calculates the CPU waste for a single container.
-func CalcuateCpuWaste(containercpuinfo ContainerCpuResourceInfo) float64 {
-	var wastecpu float64
-	wastecpu = containercpuinfo.Request.AsApproximateFloat64() - containercpuinfo.GetUsage()
-	if wastecpu < 0 {
-		wastecpu = 0
-	}
-
-	return wastecpu
-}
-
-// CalcuateMemoryWaste calculates the memory waste for a single container.
-func CalcuateMemoryWaste(containermemoryinfo ContainerMemoryResourceInfo) float64 {
-	var wastememory float64
-	wastememory = containermemoryinfo.Request.AsApproximateFloat64() - containermemoryinfo.GetUsage()
-	if wastememory < 0 {
-		wastememory = 0
-	}
-
-	return wastememory
-}
 
 // GetSuggestedCpuRequest calculates the suggested CPU request for each container in a pod.
 func GetSuggestedCpuRequest(podcpuinfo PodCpuInfo) map[string]float64 {
@@ -165,10 +129,10 @@ func GetSuggestedCpuLimit(podcpuinfo PodCpuInfo) map[string]float64 {
 	suggestedcpulimitmap := make(map[string]float64)
 	for containername, containercpuinfo := range podcpuinfo.ContainerInfoLists {
 		suggestedcpurequestmap := GetSuggestedCpuRequest(podcpuinfo)
-		suggestedcpurequest := suggestedcpurequestmap[containername]
+		suggestedcpurequest := suggestedcpurequestmap[containername]	
 		onehundredtimescpurequest := suggestedcpurequest * 100
 		if onehundredtimescpurequest >= 24 {
-			onehundredtimescpurequest = 24
+			onehundredtimescpurequest = 24	
 		}
 		if int64(onehundredtimescpurequest) > containercpuinfo.Limit.Value() {
 			suggestedcpulimitmap[containername] = math.Ceil(onehundredtimescpurequest)
@@ -182,7 +146,7 @@ func GetSuggestedCpuLimit(podcpuinfo PodCpuInfo) map[string]float64 {
 // SortByNamespaceCpuWaste sorts a list of NamespaceCpuInfo by CPU waste in descending order.
 func SortByNamespaceCpuWaste(nscpuinfolist []NamespaceCpuInfo) []NamespaceCpuInfo {
 	sort.Slice(nscpuinfolist, func(i, j int) bool {
-		return CalcuateCpuWasteByNamespce(nscpuinfolist[i]) > CalcuateCpuWasteByNamespce(nscpuinfolist[j])
+		return CalcuateWasteByNamespace(nscpuinfolist[i]) > CalcuateWasteByNamespace(nscpuinfolist[j])
 	})
 	return nscpuinfolist
 }
@@ -190,7 +154,7 @@ func SortByNamespaceCpuWaste(nscpuinfolist []NamespaceCpuInfo) []NamespaceCpuInf
 // SortByNamespaceMemoryWaste sorts a list of NamespaceMemoryInfo by memory waste in descending order.
 func SortByNamespaceMemoryWaste(nsmemoryinfolist []NamespaceMemoryInfo) []NamespaceMemoryInfo {
 	sort.Slice(nsmemoryinfolist, func(i, j int) bool {
-		return CalcuateMemoryWasteByNamespce(nsmemoryinfolist[i]) > CalcuateMemoryWasteByNamespce(nsmemoryinfolist[j])
+		return CalcuateWasteByNamespace(nsmemoryinfolist[i]) > CalcuateWasteByNamespace(nsmemoryinfolist[j])
 	})
 	return nsmemoryinfolist
 }

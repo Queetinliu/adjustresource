@@ -101,7 +101,7 @@ func GetCpuWaste(clientset *kubernetes.Clientset, clusterctx *string, namespaces
 		return err
 	}
 	sort.Slice(wastecpuinfounitlists, func(i, j int) bool {
-		return wastecpuinfounitlists[i].WastedCpu > wastecpuinfounitlists[j].WastedCpu
+		return wastecpuinfounitlists[i].Wasted > wastecpuinfounitlists[j].Wasted
 	})
 
 	var cpubyunit WriteExceler = &CpuByUnit{
@@ -136,7 +136,7 @@ func GetMemoryWaste(clientset *kubernetes.Clientset, clusterctx *string, namespa
 		return err
 	}
 	sort.Slice(wastememoryinfounitlists, func(i, j int) bool {
-		return wastememoryinfounitlists[i].WastedMemory > wastememoryinfounitlists[j].WastedMemory
+		return wastememoryinfounitlists[i].Wasted > wastememoryinfounitlists[j].Wasted
 	})
 	var memorybyunit WriteExceler = &MemoryByUnit{
 		Filename:    byunitfilename,

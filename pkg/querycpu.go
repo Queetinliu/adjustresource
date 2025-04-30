@@ -34,7 +34,7 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 				return nil
 			}
 			var namespacecpuinfo NamespaceCpuInfo
-			namespacecpuinfo.NamespaceName = ns
+			namespacecpuinfo.Name = ns
 
 			// Process Deployments
 			deployments, err := clientset.AppsV1().Deployments(ns).List(nsegctx, metav1.ListOptions{})
@@ -46,7 +46,7 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 				deploymentsInterface[i] = item
 			}
 
-			deployCpuInfoList, deployWasteInfoList, err := processWorkloads(v1api, clientset, nsegctx, deploymentsInterface, ns, "deployment")
+			deployCpuInfoList, deployWasteInfoList, err := processWorkloadsCpu(v1api, clientset, nsegctx, deploymentsInterface, ns, "deployment")
 			if err != nil {
 				return err
 			}
@@ -56,8 +56,6 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 				if !ok {
 					return fmt.Errorf("unexpected type in deployCpuInfoList, type is %s", reflect.TypeOf(item))
 				}
-				nsmu.Lock()
-				defer nsmu.Unlock()
 				namespacecpuinfo.CpuInfoLists = append(namespacecpuinfo.CpuInfoLists, *typedItem)
 				//deployCpuInfoListTyped[i] = *typedItem
 			}
@@ -75,7 +73,7 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 				statefulsetsInterface[i] = item
 			}
 
-			statefulsetCpuInfoList, statefulsetWasteInfoList, err := processWorkloads(v1api, clientset, nsegctx, statefulsetsInterface, ns, "statefulset")
+			statefulsetCpuInfoList, statefulsetWasteInfoList, err := processWorkloadsCpu(v1api, clientset, nsegctx, statefulsetsInterface, ns, "statefulset")
 			if err != nil {
 				return err
 			}
@@ -90,11 +88,12 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 			}
 			//log.Debug().Msgf("the statefulsetCpuInfoListTyped is %#v", statefulsetCpuInfoListTyped)
 			//namespacecpuinfo.CpuInfoLists = statefulsetCpuInfoListTyped
-			wastecpuinfounitlists = append(wastecpuinfounitlists, statefulsetWasteInfoList...)
+			
 
-			namespacecpuinfo.WastedCpu = CalcuateCpuWasteByNamespce(namespacecpuinfo)
+			namespacecpuinfo.Wasted = CalcuateWasteByNamespace(namespacecpuinfo)
 			log.Debug().Msgf("the namespacecpuinfo is %#v", namespacecpuinfo)
 			nsmu.Lock()
+			wastecpuinfounitlists = append(wastecpuinfounitlists, statefulsetWasteInfoList...)
 			namespacecpuinfolist = append(namespacecpuinfolist, namespacecpuinfo)
 			nsmu.Unlock()
 			return nil
@@ -109,7 +108,7 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 }
 
 // processWorkloads processes a list of deployments or statefulsets
-func processWorkloads(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workloads []interface{}, ns string, workloadType string) ([]interface{}, []WasteCpuInfoUnit, error) {
+func processWorkloadsCpu(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workloads []interface{}, ns string, workloadType string) ([]interface{}, []WasteCpuInfoUnit, error) {
 	var cpuInfoList []interface{}
 	var wasteInfoList []WasteCpuInfoUnit
 	eg, egCtx := errgroup.WithContext(ctx)
@@ -132,15 +131,12 @@ func processWorkloads(v1api v1.API, clientset *kubernetes.Clientset, ctx context
 				return fmt.Errorf("unsupported workload type")
 			}
 
-			var singleCpuInfo interface{}
-			var podCpuInfoLists map[string]PodCpuInfo
-			var err error
-			singleCpuInfo = &CpuInfo{WorkLoadType: workloadType, WorkLoadName: name}
-			//switch workloadType {
-			//case "deployment":
-			//	singleCpuInfo = &CpuInfo{WorkLoadName: name, WorkLoadType: workloadType}
-			//case "statefulset":
-			//	singleCpuInfo = &StateFulSetCpuInfo{StateFulSetName: name}
+			singleCpuInfo := &CpuInfo{
+				WorkLoad: WorkLoad{
+					Type: workloadType,
+					Name: name,
+				},
+			}
 			//}
 
 			pods, err := clientset.CoreV1().Pods(ns).List(egCtx, metav1.ListOptions{LabelSelector: selector})
@@ -153,24 +149,25 @@ func processWorkloads(v1api v1.API, clientset *kubernetes.Clientset, ctx context
 				log.Debug().Msgf("in namespace %s %s %s has no pod", ns, workloadType, name)
 				return nil
 			}
-			podCpuInfoLists, err = GetPodsMaxContainerCpuUsage(v1api, clientset, ctx, pods, ns)
+			podCpuInfoLists, err := GetPodsMaxContainerCpuUsage(v1api, clientset, ctx, pods, ns)
 			if err != nil {
 				return err
 			}
-            //c.podCpuInfoLists = podCpuInfoLists
-			//switch c := singleCpuInfo.(type) {
-			//case *DeploymentCpuInfo:
-			//	c.podCpuInfoLists = podCpuInfoLists
-			//case *StateFulSetCpuInfo:
-			//	c.PodCpuInfoLists = podCpuInfoLists
-			//}
-			singleCpuInfo.(*CpuInfo).PodCpuInfoLists = podCpuInfoLists
+
+			singleCpuInfo.PodCpuInfoLists = podCpuInfoLists
 
 			logCpuUsage(ns, workloadType, name, podCpuInfoLists)
 			mu.Lock()
 			cpuInfoList = append(cpuInfoList, singleCpuInfo)
-			wastecpuinfo := WasteCpuInfoUnit{NamespaceName: ns, SubjectName: name, PodCpuInfoLists: podCpuInfoLists}
-			wastecpuinfo.WastedCpu = CalcuateCpuWasteByUnit(wastecpuinfo.PodCpuInfoLists)
+			//wastecpuinfo := WasteCpuInfoUnit{NamespaceName: ns, SubjectName: name, PodCpuInfoLists: podCpuInfoLists}
+			wastecpuinfo := WasteCpuInfoUnit{NameSpaceWastedWithSubjectName: NameSpaceWastedWithSubjectName{NameSpaceWasted: NameSpaceWasted{Name: ns}, SubjectName: name}, PodCpuInfoLists: podCpuInfoLists}
+			podCpuInfoMap := make(map[string]PodResourceInfo[*ContainerCpuResourceInfo])
+			for key, value := range podCpuInfoLists {
+				podCpuInfoMap[key] = value.PodResourceInfo
+			}
+			wastecpuinfo.Wasted = CalcuateWasteByUnit(podCpuInfoMap)
+
+			//wastecpuinfo.WastedCpu = CalcuateWasteByUnit(wastecpuinfo.PodCpuInfoLists)
 			wasteInfoList = append(wasteInfoList, wastecpuinfo)
 			mu.Unlock()
 			return nil
@@ -186,7 +183,7 @@ func logCpuUsage(ns string, workloadType string, name string, podCpuInfoLists ma
 	for podname, podinfo := range podCpuInfoLists {
 		for containername, containerinfo := range podinfo.ContainerInfoLists {
 			log.Debug().Msgf("in namespace %s %s %s pod %s container %s cpu info is %+v", ns, workloadType, name, podname, containername, containerinfo)
-			log.Debug().Msgf("in namespace %s %s %s pod %s waste cpu is %f", ns, workloadType, name, podname, CalcuateCpuWaste(*containerinfo))
+			log.Debug().Msgf("in namespace %s %s %s pod %s waste cpu is %f", ns, workloadType, name, podname, CalcuateWaste(containerinfo))
 		}
 	}
 	for podname, podinfo := range podCpuInfoLists {

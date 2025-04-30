@@ -35,6 +35,7 @@ type ContainerResourceInfo[T ResourceInfo] struct {
 	Usage   float64
 }
 
+// 这里使用指针，否则podmemoryinfo会被复制，导致数据不对
 func (containermeminfo *ContainerMemoryResourceInfo) GetRequest()  resource.Quantity {
 	return containermeminfo.Request
 }

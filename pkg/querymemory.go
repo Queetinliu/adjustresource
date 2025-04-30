@@ -34,7 +34,7 @@ func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces 
 				return nil
 			}
 			var namespacememoryinfo NamespaceMemoryInfo
-			namespacememoryinfo.NamespaceName = ns
+			namespacememoryinfo.Name = ns
 
 			// Process Deployments
 			deployments, err := clientset.AppsV1().Deployments(ns).List(nsegctx, metav1.ListOptions{})
@@ -51,15 +51,17 @@ func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces 
 				return err
 			}
 
-			deployMemoryInfoListTyped := make([]DeploymentMemoryInfo, len(deployMemoryInfoList))
-			for i, item := range deployMemoryInfoList {
-				typedItem, ok := item.(*DeploymentMemoryInfo)
+			//deployMemoryInfoListTyped := make([]MemoryInfo, len(deployMemoryInfoList))
+			for _, item := range deployMemoryInfoList {
+				typedItem, ok := item.(*MemoryInfo)
 				if !ok {
 					return fmt.Errorf("unexpected type in deployMemoryInfoList, type is %s", reflect.TypeOf(item))
 				}
-				deployMemoryInfoListTyped[i] = *typedItem
+				namespacememoryinfo.MemoryInfoLists = append(namespacememoryinfo.MemoryInfoLists, *typedItem)
+				//
+				//deployMemoryInfoListTyped[i] = *typedItem
 			}
-			namespacememoryinfo.DeploymentMemoryInfoLists = deployMemoryInfoListTyped
+			//namespacememoryinfo.MemoryInfoLists = deployMemoryInfoListTyped
 			wastememoryinfounitlists = append(wastememoryinfounitlists, deployWasteInfoList...)
 
 			// Process StatefulSets
@@ -76,18 +78,19 @@ func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces 
 			if err != nil {
 				return err
 			}
-			statefulsetMemoryInfoListTyped := make([]StateFulSetMemoryInfo, len(statefulsetMemoryInfoList))
-			for i, item := range statefulsetMemoryInfoList {
-				typedItem, ok := item.(*StateFulSetMemoryInfo)
+			//statefulsetMemoryInfoListTyped := make([]MemoryInfo, len(statefulsetMemoryInfoList))
+			for _, item := range statefulsetMemoryInfoList {
+				typedItem, ok := item.(*MemoryInfo)
 				if !ok {
 					return fmt.Errorf("unexpected type in statefulsetMemoryInfoList, type is %s", reflect.TypeOf(item))
 				}
-				statefulsetMemoryInfoListTyped[i] = *typedItem
+				namespacememoryinfo.MemoryInfoLists = append(namespacememoryinfo.MemoryInfoLists, *typedItem)
+				//statefulsetMemoryInfoListTyped[i] = *typedItem
 			}
-			namespacememoryinfo.StateFulSetMemoryInfoLists = statefulsetMemoryInfoListTyped
+			//namespacememoryinfo.MemoryInfoLists = statefulsetMemoryInfoListTyped
 			wastememoryinfounitlists = append(wastememoryinfounitlists, statefulsetWasteInfoList...)
 
-			namespacememoryinfo.WastedMemory = CalcuateMemoryWasteByNamespce(namespacememoryinfo)
+			namespacememoryinfo.Wasted = CalcuateWasteByNamespace(namespacememoryinfo)
 			nsmu.Lock()
 			namespacememoryinfolist = append(namespacememoryinfolist, namespacememoryinfo)
 			nsmu.Unlock()
@@ -129,10 +132,13 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 			var singleMemoryInfo interface{}
 			switch workloadType {
 			case "deployment":
-				singleMemoryInfo = &DeploymentMemoryInfo{DeploymentName: name}
+				singleMemoryInfo = &MemoryInfo{WorkLoad: WorkLoad{Type: workloadType, Name: name}}
 			case "statefulset":
-				singleMemoryInfo = &StateFulSetMemoryInfo{StateFulSetName: name}
+				singleMemoryInfo = &MemoryInfo{WorkLoad: WorkLoad{Type: workloadType, Name: name}}
+			default:
+				return fmt.Errorf("unsupported workload type")
 			}
+			
 
 			pods, err := clientset.CoreV1().Pods(ns).List(egCtx, metav1.ListOptions{LabelSelector: selector})
 			if err != nil {
@@ -148,17 +154,22 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 				return err
 			}
             log.Debug().Msgf("the podMemoryInfoLists is %+v", podMemoryInfoLists)
-			switch c := singleMemoryInfo.(type) {
-			case *DeploymentMemoryInfo:
-				c.podMemoryInfoLists = podMemoryInfoLists
-			case *StateFulSetMemoryInfo:
-				c.PodMemoryInfoLists = podMemoryInfoLists
+			//switch c := singleMemoryInfo.(type) {
+			//case *DeploymentMemoryInfo:
+			//	c.podMemoryInfoLists = podMemoryInfoLists
+			//case *StateFulSetMemoryInfo:
+			//	c.PodMemoryInfoLists = podMemoryInfoLists
+			//}
+			singleMemoryInfoTyped, ok := singleMemoryInfo.(*MemoryInfo)
+			if !ok {
+				return fmt.Errorf("unexpected type in singleMemoryInfo, type is %s", reflect.TypeOf(singleMemoryInfo))
 			}
+			singleMemoryInfoTyped.PodMemoryInfoLists = podMemoryInfoLists
 
 			for podname, podinfo := range podMemoryInfoLists {
 				for containername, containerinfo := range podinfo.ContainerInfoLists {
 					log.Debug().Msgf("in namespace %s %s %s pod %s container %s memory info is %+v", ns, workloadType, name, podname, containername, containerinfo)
-					log.Debug().Msgf("in namespace %s %s %s pod %s waste memory is %f", ns, workloadType, name, podname, CalcuateMemoryWaste(*containerinfo))
+					log.Debug().Msgf("in namespace %s %s %s pod %s waste memory is %f", ns, workloadType, name, podname, CalcuateWaste(containerinfo))
 				}
 			}
 			for podname, podinfo := range podMemoryInfoLists {
@@ -169,8 +180,13 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 
 			mu.Lock()
 			memoryInfoList = append(memoryInfoList, singleMemoryInfo)
-			wastememoryinfo := WasteMemoryInfoUnit{NamespaceName: ns, SubjectName: name, PodMemoryInfoLists: podMemoryInfoLists}
-			wastememoryinfo.WastedMemory = CalcuateMemoryWasteByUnit(wastememoryinfo.PodMemoryInfoLists)
+			//wastememoryinfo := WasteMemoryInfoUnit{NamespaceName: ns, SubjectName: name, PodMemoryInfoLists: podMemoryInfoLists}
+			wastememoryinfo := WasteMemoryInfoUnit{NameSpaceWastedWithSubjectName: NameSpaceWastedWithSubjectName{NameSpaceWasted: NameSpaceWasted{Name: ns}, SubjectName: name}, PodMemoryInfoLists: podMemoryInfoLists}
+			podMemoryInfoMap := make(map[string]PodResourceInfo[*ContainerMemoryResourceInfo])
+			for key, value := range podMemoryInfoLists {
+				podMemoryInfoMap[key] = value.PodResourceInfo
+			}
+			wastememoryinfo.Wasted = CalcuateWasteByUnit(podMemoryInfoMap)
 			wasteInfoList = append(wasteInfoList, wastememoryinfo)
 			mu.Unlock()
 			return nil
