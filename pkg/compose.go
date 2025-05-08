@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
-	"k8s.io/client-go/util/homedir"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/util/homedir"
 )
 
 const (
@@ -70,13 +70,7 @@ func QueryAndWrite() error {
 	}
 	return nil
 
-
 }
-
-
-
-
-
 
 func GetCpuWaste(clientset *kubernetes.Clientset, clusterctx *string, namespaces []string) error {
 	namespacecpuinfolist, wastecpuinfounitlists, err := Querycpu(clientset, *clusterctx, namespaces)
@@ -128,18 +122,18 @@ func GetMemoryWaste(clientset *kubernetes.Clientset, clusterctx *string, namespa
 	bynamespacefilename := fmt.Sprintf("%s-memorybynamespace.xlsx", currcenttime)
 	byunitfilename := fmt.Sprintf("%s-memorybyunit.xlsx", currcenttime)
 	var memorybynamespace WriteExceler = &MemoryByNameSpace{
-		Filename:    bynamespacefilename,
+		Filename:       bynamespacefilename,
 		MemoryInfoList: namespacememoryinfolist[:10],
 	}
 	err = memorybynamespace.WriteExcel()
-	if err!= nil {
+	if err != nil {
 		return err
 	}
 	sort.Slice(wastememoryinfounitlists, func(i, j int) bool {
 		return wastememoryinfounitlists[i].Wasted > wastememoryinfounitlists[j].Wasted
 	})
 	var memorybyunit WriteExceler = &MemoryByUnit{
-		Filename:    byunitfilename,
+		Filename:       byunitfilename,
 		MemoryInfoList: wastememoryinfounitlists[:50],
 	}
 	err = memorybyunit.WriteExcel()

@@ -17,15 +17,14 @@ type CpuByNameSpace struct {
 }
 
 type MemoryByNameSpace struct {
-	Filename    string
+	Filename       string
 	MemoryInfoList []NamespaceMemoryInfo
 }
 
 type MemoryByUnit struct {
-	Filename    string
+	Filename       string
 	MemoryInfoList []WasteMemoryInfoUnit
 }
-
 
 type CpuByUnit struct {
 	Filename    string
@@ -136,8 +135,6 @@ func (memns *MemoryByNameSpace) WriteExcel() error {
 
 }
 
-
-
 func (cpuunit *CpuByUnit) WriteExcel() error {
 	f, index, err := PrepareExcel()
 	if err != nil {
@@ -154,7 +151,7 @@ func (cpuunit *CpuByUnit) WriteExcel() error {
 			return err
 		}
 	}
-	err = SaveExcel(f, index,cpuunit.Filename)
+	err = SaveExcel(f, index, cpuunit.Filename)
 	if err != nil {
 		return err
 	}
@@ -173,7 +170,7 @@ func (memunit *MemoryByUnit) WriteExcel() error {
 	count := 2
 	for _, wastememoryinfounit := range memunit.MemoryInfoList {
 		count, err = WriteContentForMemory(f, wastememoryinfounit.Name, wastememoryinfounit.SubjectName, wastememoryinfounit.PodMemoryInfoLists, count)
-		if err!= nil {
+		if err != nil {
 			return err
 		}
 	}
@@ -184,14 +181,10 @@ func (memunit *MemoryByUnit) WriteExcel() error {
 	return nil
 }
 
-
-
-
 type CellValue struct {
 	Cell  string
 	Value interface{}
 }
-
 
 var (
 	cpuheaders = []CellValue{
@@ -295,10 +288,12 @@ func WriteContentForCpu(file *excelize.File, namespace, subjectname string, podc
 		suggestedcpurequestmap := GetHumanReadableCpuRequest(GetSuggestedCpuRequest(podcpuinfo))
 		suggestcpulimitmap := GetSuggestedCpuLimit(podcpuinfo)
 		podResourceInfoMap := make(map[string]PodResourceInfo[*ContainerCpuResourceInfo])
-					for k, v := range podcpuinfomap { podResourceInfoMap[k] = v.PodResourceInfo }
+		for k, v := range podcpuinfomap {
+			podResourceInfoMap[k] = v.PodResourceInfo
+		}
 		// 基于container，如果基于containerinfolists,在多副本时数据重复
 		for containername := range podcpuinfo.ContainerInfoLists {
-			
+
 			cellvaluelists := []CellValue{
 				{
 					Cell:  fmt.Sprintf("A%d", count),
@@ -317,7 +312,7 @@ func WriteContentForCpu(file *excelize.File, namespace, subjectname string, podc
 					Value: containername,
 				},
 				{
-					Cell:  fmt.Sprintf("E%d", count),	
+					Cell:  fmt.Sprintf("E%d", count),
 					Value: podcpuinfo.ContainerInfoLists[containername].Request,
 				},
 				{
@@ -325,11 +320,11 @@ func WriteContentForCpu(file *excelize.File, namespace, subjectname string, podc
 					Value: suggestedcpurequestmap[containername],
 				},
 				{
-					Cell:  fmt.Sprintf("G%d", count),	
+					Cell:  fmt.Sprintf("G%d", count),
 					Value: podcpuinfo.ContainerInfoLists[containername].Limit,
 				},
 				{
-					Cell:  fmt.Sprintf("H%d", count),	
+					Cell:  fmt.Sprintf("H%d", count),
 					Value: suggestcpulimitmap[containername],
 				},
 				{
@@ -354,9 +349,6 @@ func WriteContentForCpu(file *excelize.File, namespace, subjectname string, podc
 	return count, nil
 }
 
-
-
-
 func WriteContentForMemory(file *excelize.File, namespace, subjectname string, podmemoryinfomap map[string]PodMemoryInfo, count int) (int, error) {
 	for _, podmemoryinfo := range podmemoryinfomap {
 		//suggestedcpulimit, err := GetSuggestedCpuLimit(containercpuinfo)
@@ -368,7 +360,9 @@ func WriteContentForMemory(file *excelize.File, namespace, subjectname string, p
 		// 基于container，如果基于containerinfolists,在多副本时数据重复
 		for containername := range podmemoryinfo.ContainerInfoLists {
 			podResourceInfoMap := make(map[string]PodResourceInfo[*ContainerMemoryResourceInfo])
-				for k, v := range podmemoryinfomap { podResourceInfoMap[k] = v.PodResourceInfo }
+			for k, v := range podmemoryinfomap {
+				podResourceInfoMap[k] = v.PodResourceInfo
+			}
 			cellvaluelists := []CellValue{
 				{
 					Cell:  fmt.Sprintf("A%d", count),
@@ -384,10 +378,10 @@ func WriteContentForMemory(file *excelize.File, namespace, subjectname string, p
 				},
 				{
 					Cell:  fmt.Sprintf("D%d", count),
-					Value: containername,	
+					Value: containername,
 				},
 				{
-					Cell:  fmt.Sprintf("E%d", count),	
+					Cell:  fmt.Sprintf("E%d", count),
 					Value: podmemoryinfo.ContainerInfoLists[containername].Request,
 				},
 				{
@@ -395,30 +389,30 @@ func WriteContentForMemory(file *excelize.File, namespace, subjectname string, p
 					Value: suggestedmemoryrequestmap[containername],
 				},
 				{
-					Cell:  fmt.Sprintf("G%d", count),	
+					Cell:  fmt.Sprintf("G%d", count),
 					Value: podmemoryinfo.ContainerInfoLists[containername].Limit,
 				},
-		{
-			Cell:  fmt.Sprintf("H%d", count),	
-			Value: suggestmemorylimitmap[containername],
-			},
-			{
-				Cell: fmt.Sprintf("I%d", count),
-				// Convert podmemoryinfomap to map[string]PodResourceInfo[*ContainerMemoryResourceInfo]
-				
-				Value: CalcuateWasteByUnit(podResourceInfoMap),
-			},
-		}
-		for _, cellvalue := range cellvaluelists {
-			err := file.SetCellValue("Sheet1", cellvalue.Cell, cellvalue.Value)
-			if err != nil {
-				return count, err
-			}
+				{
+					Cell:  fmt.Sprintf("H%d", count),
+					Value: suggestmemorylimitmap[containername],
+				},
+				{
+					Cell: fmt.Sprintf("I%d", count),
+					// Convert podmemoryinfomap to map[string]PodResourceInfo[*ContainerMemoryResourceInfo]
 
+					Value: CalcuateWasteByUnit(podResourceInfoMap),
+				},
+			}
+			for _, cellvalue := range cellvaluelists {
+				err := file.SetCellValue("Sheet1", cellvalue.Cell, cellvalue.Value)
+				if err != nil {
+					return count, err
+				}
+
+			}
+			count++
 		}
-		count++
-	}
-	break 
+		break
 	}
 	return count, nil
 }

@@ -10,9 +10,9 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 	k8sv1 "k8s.io/api/apps/v1"
-	"reflect"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
+	"reflect"
 )
 
 func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces []string) ([]NamespaceMemoryInfo, []WasteMemoryInfoUnit, error) {
@@ -115,7 +115,7 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 	for _, workload := range workloads {
 		workload := workload
 		eg.Go(func() error {
-			var name string			
+			var name string
 			var selector string
 			switch w := workload.(type) {
 			case k8sv1.Deployment:
@@ -128,7 +128,6 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 				return fmt.Errorf("unsupported workload type")
 			}
 
-
 			var singleMemoryInfo interface{}
 			switch workloadType {
 			case "deployment":
@@ -138,7 +137,6 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 			default:
 				return fmt.Errorf("unsupported workload type")
 			}
-			
 
 			pods, err := clientset.CoreV1().Pods(ns).List(egCtx, metav1.ListOptions{LabelSelector: selector})
 			if err != nil {
@@ -153,7 +151,7 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 			if err != nil {
 				return err
 			}
-            log.Debug().Msgf("the podMemoryInfoLists is %+v", podMemoryInfoLists)
+			log.Debug().Msgf("the podMemoryInfoLists is %+v", podMemoryInfoLists)
 			//switch c := singleMemoryInfo.(type) {
 			//case *DeploymentMemoryInfo:
 			//	c.podMemoryInfoLists = podMemoryInfoLists

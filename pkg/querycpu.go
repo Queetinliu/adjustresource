@@ -3,16 +3,16 @@ package pkg
 import (
 	"context"
 	"fmt"
-	"slices"
 	"reflect"
+	"slices"
 	"sync"
 
 	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
+	k8sv1 "k8s.io/api/apps/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
-	k8sv1 "k8s.io/api/apps/v1"
 )
 
 func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []string) ([]NamespaceCpuInfo, []WasteCpuInfoUnit, error) {
@@ -59,7 +59,7 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 				namespacecpuinfo.CpuInfoLists = append(namespacecpuinfo.CpuInfoLists, *typedItem)
 				//deployCpuInfoListTyped[i] = *typedItem
 			}
-            //log.Debug().Msgf("the deployCpuInfoListTyped is %#v", deployCpuInfoListTyped)
+			//log.Debug().Msgf("the deployCpuInfoListTyped is %#v", deployCpuInfoListTyped)
 			//namespacecpuinfo.CpuInfoLists = append(namespacecpuinfo.CpuInfoLists, deployCpuInfoListTyped)
 			wastecpuinfounitlists = append(wastecpuinfounitlists, deployWasteInfoList...)
 
@@ -88,7 +88,6 @@ func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []s
 			}
 			//log.Debug().Msgf("the statefulsetCpuInfoListTyped is %#v", statefulsetCpuInfoListTyped)
 			//namespacecpuinfo.CpuInfoLists = statefulsetCpuInfoListTyped
-			
 
 			namespacecpuinfo.Wasted = CalcuateWasteByNamespace(namespacecpuinfo)
 			log.Debug().Msgf("the namespacecpuinfo is %#v", namespacecpuinfo)

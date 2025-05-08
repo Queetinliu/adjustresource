@@ -1,26 +1,24 @@
 package pkg
 
-import (
-)
+import ()
 
 type WorkLoad struct {
 	Type string
 	Name string
 }
 
-
 type CpuInfo struct {
 	WorkLoad
-    PodCpuInfoLists map[string]PodCpuInfo // podname and container cpu info map
+	PodCpuInfoLists map[string]PodCpuInfo // podname and container cpu info map
 }
 
 type MemoryInfo struct {
 	WorkLoad
-    PodMemoryInfoLists map[string]PodMemoryInfo // podname and container memory info map
+	PodMemoryInfoLists map[string]PodMemoryInfo // podname and container memory info map
 }
 
 type NameSpaceWasted struct {
-	Name string
+	Name   string
 	Wasted float64
 }
 
@@ -31,7 +29,7 @@ type NameSpaceWastedWithSubjectName struct {
 
 type NamespaceCpuInfo struct {
 	NameSpaceWasted
-	CpuInfoLists  []CpuInfo
+	CpuInfoLists []CpuInfo
 }
 
 type NamespaceMemoryInfo struct {
@@ -42,7 +40,7 @@ type NamespaceMemoryInfo struct {
 // depoyment or statefulset as the unit to calculate waste cpu
 type WasteCpuInfoUnit struct {
 	PodCpuInfoLists map[string]PodCpuInfo // pod name and container cpu info map
-    NameSpaceWastedWithSubjectName
+	NameSpaceWastedWithSubjectName
 }
 
 type WasteMemoryInfoUnit struct {
