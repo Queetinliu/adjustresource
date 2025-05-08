@@ -15,6 +15,100 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
+
+func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx string, namespaces []string) ([]NamespaceResourceInfo[T], []UnitResourceInfo[T], error) {
+	ctx := context.Background()
+	v1api, err := GetPrometheusAPi(clusterctx)
+	if err != nil {
+		return []NamespaceResourceInfo[T]{}, []UnitResourceInfo[T]{}, err
+	}
+	namespaceresourceinfolist := make([]NamespaceResourceInfo[T],0)
+	unitresourceinfolist := make([]UnitResourceInfo[T], 0)
+	nseg, nsegctx := errgroup.WithContext(ctx)
+	nseg.SetLimit(concurrentlimit)
+	nsmu := &sync.Mutex{}
+	for _, ns := range namespaces {
+		ns := ns
+		nseg.Go(func() error {
+			// exclude some namespaces
+			if slices.Contains(excludenamespaces, ns) {
+				return nil
+			}
+			var namespaceresourceinfo NamespaceCpuInfo
+			namespaceresourceinfo.Name = ns
+
+			// Process Deployments
+			deployments, err := clientset.AppsV1().Deployments(ns).List(nsegctx, metav1.ListOptions{})
+			if err != nil {
+				return err
+			}
+			deploymentsInterface := make([]interface{}, len(deployments.Items))
+			for i, item := range deployments.Items {
+				deploymentsInterface[i] = item
+			}
+
+			deployCpuInfoList, deployWasteInfoList, err := processWorkloadsCpu(v1api, clientset, nsegctx, deploymentsInterface, ns, "deployment")
+			if err != nil {
+				return err
+			}
+			//deployCpuInfoListTyped := make([]CpuInfo, len(deployCpuInfoList))
+			for _, item := range deployCpuInfoList {
+				typedItem, ok := item.(*CpuInfo)
+				if !ok {
+					return fmt.Errorf("unexpected type in deployCpuInfoList, type is %s", reflect.TypeOf(item))
+				}
+				namespacecpuinfo.CpuInfoLists = append(namespacecpuinfo.CpuInfoLists, *typedItem)
+				//deployCpuInfoListTyped[i] = *typedItem
+			}
+			//log.Debug().Msgf("the deployCpuInfoListTyped is %#v", deployCpuInfoListTyped)
+			//namespacecpuinfo.CpuInfoLists = append(namespacecpuinfo.CpuInfoLists, deployCpuInfoListTyped)
+			wastecpuinfounitlists = append(wastecpuinfounitlists, deployWasteInfoList...)
+
+			// Process StatefulSets
+			statefulsets, err := clientset.AppsV1().StatefulSets(ns).List(nsegctx, metav1.ListOptions{})
+			if err != nil {
+				return err
+			}
+			statefulsetsInterface := make([]interface{}, len(statefulsets.Items))
+			for i, item := range statefulsets.Items {
+				statefulsetsInterface[i] = item
+			}
+
+			statefulsetCpuInfoList, statefulsetWasteInfoList, err := processWorkloadsCpu(v1api, clientset, nsegctx, statefulsetsInterface, ns, "statefulset")
+			if err != nil {
+				return err
+			}
+			//statefulsetCpuInfoListTyped := make([]CpuInfo, len(statefulsetCpuInfoList))
+			for _, item := range statefulsetCpuInfoList {
+				typedItem, ok := item.(*CpuInfo)
+				if !ok {
+					return fmt.Errorf("unexpected type in statefulsetCpuInfoList, type is %s", reflect.TypeOf(item))
+				}
+				namespacecpuinfo.CpuInfoLists = append(namespacecpuinfo.CpuInfoLists, *typedItem)
+				//statefulsetCpuInfoListTyped[i] = *typedItem
+			}
+			//log.Debug().Msgf("the statefulsetCpuInfoListTyped is %#v", statefulsetCpuInfoListTyped)
+			//namespacecpuinfo.CpuInfoLists = statefulsetCpuInfoListTyped
+
+			namespacecpuinfo.Wasted = CalcuateWasteByNamespace(namespacecpuinfo)
+			log.Debug().Msgf("the namespacecpuinfo is %#v", namespacecpuinfo)
+			nsmu.Lock()
+			wastecpuinfounitlists = append(wastecpuinfounitlists, statefulsetWasteInfoList...)
+			namespacecpuinfolist = append(namespacecpuinfolist, namespacecpuinfo)
+			nsmu.Unlock()
+			return nil
+		})
+
+
+
+	}
+}
+
+
+
+
+
+
 func Querycpu(clientset *kubernetes.Clientset, clusterctx string, namespaces []string) ([]NamespaceCpuInfo, []WasteCpuInfoUnit, error) {
 	ctx := context.Background()
 	v1api, err := GetPrometheusAPi(clusterctx)

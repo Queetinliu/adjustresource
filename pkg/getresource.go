@@ -164,6 +164,12 @@ type NamespaceResourceInfo[T ResourceInfo] struct {
 	NamespaceName         string
 	UnitResourceInfoLists map[string]UnitResourceInfo[T] // map unit with its resource
 }
+type NamespaceCpuResourceInfo struct {
+	NamespaceResourceInfo[*ContainerCpuResourceInfo]
+}
+type NamespaceMemoryResourceInfo struct {
+	NamespaceResourceInfo[*ContainerMemoryResourceInfo]
+}
 
 type GetMaxUsage[T ResourceInfo] interface {
 	GetContainerMaxUsage(map[string]PodResourceInfo[T])
