@@ -3,8 +3,9 @@ package pkg
 import ()
 
 type WorkLoad struct {
-	Type string
-	Name string
+	Type      string
+	Name      string
+	Namespace string
 }
 
 type CpuInfo struct {

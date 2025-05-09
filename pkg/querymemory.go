@@ -1,20 +1,21 @@
 package pkg
 
 import (
-	"context"
-	"fmt"
-	"slices"
-	"sync"
+//"context"
+//"fmt"
+//"slices"
+//"sync"
 
-	"github.com/prometheus/client_golang/api/prometheus/v1"
-	"github.com/rs/zerolog/log"
-	"golang.org/x/sync/errgroup"
-	k8sv1 "k8s.io/api/apps/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/kubernetes"
-	"reflect"
+// "github.com/prometheus/client_golang/api/prometheus/v1"
+// "github.com/rs/zerolog/log"
+// "golang.org/x/sync/errgroup"
+// k8sv1 "k8s.io/api/apps/v1"
+// metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+// "k8s.io/client-go/kubernetes"
+// "reflect"
 )
 
+/*
 func QueryMemory(clientset *kubernetes.Clientset, clusterctx string, namespaces []string) ([]NamespaceMemoryInfo, []WasteMemoryInfoUnit, error) {
 	ctx := context.Background()
 	v1api, err := GetPrometheusAPi(clusterctx)
@@ -196,3 +197,4 @@ func processWorkloadsMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx c
 	}
 	return memoryInfoList, wasteInfoList, nil
 }
+*/

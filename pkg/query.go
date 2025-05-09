@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/prometheus/client_golang/api"
-	"github.com/prometheus/client_golang/api/prometheus/v1"
+	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
 
 	k8sv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -55,6 +55,7 @@ func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset
 	}
 	unitresourceinfo.WorkLoad.Name = name
 	unitresourceinfo.WorkLoad.Type = fmt.Sprintf("%T", workload)
+	unitresourceinfo.WorkLoad.Namespace = ns
 	var podlist corev1.PodList
 	for key, value := range labels {
 		labelselector := fmt.Sprintf("%s=%s", key, value)
@@ -80,9 +81,17 @@ func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset
 }
 
 func processWorkloadCpu(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string) (UnitCpuResourceInfo, error) {
-	unitResourceInfo, err := processWorkload[*ContainerCpuResourceInfo, ResourceQuery[*ContainerCpuResourceInfo]](v1api, clientset, ctx, workload, ns, func() *PodCpuQuery { return NewPodCpuQuery() })
+	unitResourceInfo, err := processWorkload(v1api, clientset, ctx, workload, ns, func() ResourceQuery[*ContainerCpuResourceInfo] { return NewPodCpuQuery() })
 	if err != nil {
 		return UnitCpuResourceInfo{}, err
 	}
 	return UnitCpuResourceInfo{UnitResourceInfo: unitResourceInfo}, nil
+}
+
+func processWorkloadMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string) (UnitMemoryResourceInfo, error) {
+	unitResourceInfo, err := processWorkload(v1api, clientset, ctx, workload, ns, func() ResourceQuery[*ContainerMemoryResourceInfo] { return NewPodMemoryQuery() })
+	if err != nil {
+		return UnitMemoryResourceInfo{}, err
+	}
+	return UnitMemoryResourceInfo{UnitResourceInfo: unitResourceInfo}, nil
 }

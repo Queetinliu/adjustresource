@@ -213,6 +213,8 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(pod corev1.Pod, names
 				if !ok {
 					return fmt.Errorf("failed to convert ContainerCpuResourceInfo to T")
 				}
+				log.Debug().Msgf("in namepsace %s the pod %s container %s cpu request is %f and cpu limit is %f", namespace, pod.Name, container.Name, cpuInfo.Request.AsApproximateFloat64(), cpuInfo.Limit.AsApproximateFloat64())
+
 			case "memory":
 				memInfo := &ContainerMemoryResourceInfo{}
 				memInfo.Request = container.Resources.Requests.Memory().DeepCopy()
@@ -221,6 +223,7 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(pod corev1.Pod, names
 				if !ok {
 					return fmt.Errorf("failed to convert ContainerMemoryResourceInfo to T")
 				}
+				log.Debug().Msgf("in namepsace %s the pod %s container %s memory request is %f and memory limit is %f", namespace, pod.Name, container.Name, memInfo.Request.AsApproximateFloat64(), memInfo.Limit.AsApproximateFloat64())
 			default:
 				return fmt.Errorf("unsupported resource type: %s", podResource.ResourceType)
 			}
@@ -314,6 +317,7 @@ func GetPodsMaxContainerCpuUsage(v1api v1.API, clientset *kubernetes.Clientset, 
 	return cpuResult, nil
 }
 
+/*
 // GetPodsMaxContainerMemoryUsage retrieves the maximum memory usage for all containers in a list of pods.
 func GetPodsMaxContainerMemoryUsage(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string) (map[string]PodMemoryInfo, error) {
 	result, err := GetPodsMaxContainerResourceUsage(v1api, clientset, ctx, pods, namespace, func() *PodMemoryQuery { return NewPodMemoryQuery() })
@@ -327,7 +331,7 @@ func GetPodsMaxContainerMemoryUsage(v1api v1.API, clientset *kubernetes.Clientse
 	}
 	return memoryResult, nil
 }
-
+*/
 // GetRunningDays calculates the number of days a pod has been running.
 func GetRunningDays(pod corev1.Pod) int {
 	startTime := pod.Status.StartTime

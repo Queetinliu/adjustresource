@@ -1,4 +1,4 @@
-BINARY_NAME=resourcewaste
+BINARY_NAME=resourcewastenew
 .PHONY: all buildl buildw run gotool clean help
 buildw:
 	env CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ${BINARY_NAME} . && upx -9 ${BINARY_NAME}
