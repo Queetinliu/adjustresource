@@ -1,6 +1,11 @@
 package pkg
 
-import ()
+import (
+	"context"
+	"github.com/prometheus/client_golang/api/prometheus/v1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+)
 
 type WorkLoad struct {
 	Type      string
@@ -8,43 +13,101 @@ type WorkLoad struct {
 	Namespace string
 }
 
-type CpuInfo struct {
+// ResourceInfo represents the resource information for a container.
+type ResourceInfo interface {
+	GetRequest() resource.Quantity
+	GetLimit() resource.Quantity
+	GetUsage() float64
+	SetUsage(usage float64)
+}
+
+// 因为有setusage方法，后面必须使用receiver pointer实现接口，否则就是unused field write,struct体就是空。
+
+// ContainerResourceInfo is a generic container resource info.
+//
+//	这里使用接口作为泛型的类型约束.
+type ContainerResourceInfo[T ResourceInfo] struct {
+	Request resource.Quantity
+	Limit   resource.Quantity
+	Usage   float64
+}
+
+// ContainerMemoryResourceInfo represents the memory resource information for a container.
+type ContainerMemoryResourceInfo struct {
+	ContainerResourceInfo[*ContainerMemoryResourceInfo]
+}
+
+// ContainerCpuResourceInfo represents the CPU resource information for a container.
+// 这里即使用了嵌套结构体，又使用了泛型。这里ContainerCpuResourceinfo必须满足ResourceInfo约束，
+// 也就是要实现那些方法
+// 因为使用的receiver pointer实现的，因此这里必须使用*
+type ContainerCpuResourceInfo struct {
+	ContainerResourceInfo[*ContainerCpuResourceInfo]
+}
+
+// PodResourceInfo represents the resource information for a pod.
+type PodResourceInfo[T ResourceInfo] struct {
+	ContainerInfoLists map[string]T // map container with its resource
+
+}
+
+// ResourceQuery represents a query for a specific resource.
+type ResourceQuery[T ResourceInfo] interface {
+	GetPodResourceInfo(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[T], error)
+	//GetPodResourceInfo() PodResourceInfo[T]
+}
+
+// PodResourceQuery is a generic struct for querying pod resources.
+type PodResourceQuery[T ResourceInfo] struct {
+	PodResourceInfo PodResourceInfo[T]
+	QueryTemplate   string
+	IsRate          bool
+	ResourceType    string // Add ResourceType field
+}
+
+// PodCpuInfo represents the CPU resource information for a pod.
+type PodCpuInfo struct {
+	PodResourceInfo[*ContainerCpuResourceInfo]
+}
+
+// PodCpuQuery represents a query for CPU resources.
+type PodCpuQuery struct {
+	PodResourceQuery[*ContainerCpuResourceInfo]
+}
+
+// PodMemoryInfo represents the memory resource information for a pod.
+type PodMemoryInfo struct {
+	PodResourceInfo[*ContainerMemoryResourceInfo]
+}
+
+// PodMemoryQuery represents a query for memory resources.
+type PodMemoryQuery struct {
+	PodResourceQuery[*ContainerMemoryResourceInfo]
+}
+
+type UnitResourceInfo[T ResourceInfo] struct {
 	WorkLoad
-	PodCpuInfoLists map[string]PodCpuInfo // podname and container cpu info map
+	PodResourceInfoLists      map[string]PodResourceInfo[T] // map pod with its resource
+	ContainerMaxResourceUsage map[string]float64
+	Wasted                    float64
+}
+type UnitCpuResourceInfo struct {
+	UnitResourceInfo[*ContainerCpuResourceInfo]
+}
+type UnitMemoryResourceInfo struct {
+	UnitResourceInfo[*ContainerMemoryResourceInfo]
+}
+type NamespaceResourceInfo[T ResourceInfo] struct {
+	NamespaceName         string
+	UnitResourceInfoLists map[string]UnitResourceInfo[T] // map unit with its resource
+}
+type NamespaceCpuResourceInfo struct {
+	NamespaceResourceInfo[*ContainerCpuResourceInfo]
+}
+type NamespaceMemoryResourceInfo struct {
+	NamespaceResourceInfo[*ContainerMemoryResourceInfo]
 }
 
-type MemoryInfo struct {
-	WorkLoad
-	PodMemoryInfoLists map[string]PodMemoryInfo // podname and container memory info map
-}
-
-type NameSpaceWasted struct {
-	Name   string
-	Wasted float64
-}
-
-type NameSpaceWastedWithSubjectName struct {
-	NameSpaceWasted
-	SubjectName string
-}
-
-type NamespaceCpuInfo struct {
-	NameSpaceWasted
-	CpuInfoLists []CpuInfo
-}
-
-type NamespaceMemoryInfo struct {
-	NameSpaceWasted
-	MemoryInfoLists []MemoryInfo
-}
-
-// depoyment or statefulset as the unit to calculate waste cpu
-type WasteCpuInfoUnit struct {
-	PodCpuInfoLists map[string]PodCpuInfo // pod name and container cpu info map
-	NameSpaceWastedWithSubjectName
-}
-
-type WasteMemoryInfoUnit struct {
-	PodMemoryInfoLists map[string]PodMemoryInfo // pod name and container memory
-	NameSpaceWastedWithSubjectName
+type GetMaxUsage[T ResourceInfo] interface {
+	GetContainerMaxUsage(map[string]PodResourceInfo[T])
 }

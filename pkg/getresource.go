@@ -18,30 +18,6 @@ import (
 
 const concurrentlimit = 10
 
-// ResourceInfo represents the resource information for a container.
-type ResourceInfo interface {
-	GetRequest() resource.Quantity
-	GetLimit() resource.Quantity
-	GetUsage() float64
-	SetUsage(usage float64)
-}
-
-// 因为有setusage方法，后面必须使用receiver pointer实现接口，否则就是unused field write,struct体就是空。
-
-// ContainerResourceInfo is a generic container resource info.
-//
-//	这里使用接口作为泛型的类型约束.
-type ContainerResourceInfo[T ResourceInfo] struct {
-	Request resource.Quantity
-	Limit   resource.Quantity
-	Usage   float64
-}
-
-// ContainerMemoryResourceInfo represents the memory resource information for a container.
-type ContainerMemoryResourceInfo struct {
-	ContainerResourceInfo[*ContainerMemoryResourceInfo]
-}
-
 // 这里使用指针，否则podmemoryinfo会被复制，导致数据不对
 func (containermeminfo *ContainerMemoryResourceInfo) GetRequest() resource.Quantity {
 	return containermeminfo.Request
@@ -57,14 +33,6 @@ func (containermeminfo *ContainerMemoryResourceInfo) SetUsage(usage float64) {
 	containermeminfo.Usage = usage
 }
 
-// ContainerCpuResourceInfo represents the CPU resource information for a container.
-// 这里即使用了嵌套结构体，又使用了泛型。这里ContainerCpuResourceinfo必须满足ResourceInfo约束，
-// 也就是要实现那些方法
-// 因为使用的receiver pointer实现的，因此这里必须使用*
-type ContainerCpuResourceInfo struct {
-	ContainerResourceInfo[*ContainerCpuResourceInfo]
-}
-
 func (containercpuinfo *ContainerCpuResourceInfo) GetRequest() resource.Quantity {
 	return containercpuinfo.Request
 }
@@ -76,36 +44,6 @@ func (containercpuinfo *ContainerCpuResourceInfo) GetUsage() float64 {
 }
 func (containercpuinfo *ContainerCpuResourceInfo) SetUsage(usage float64) {
 	containercpuinfo.Usage = usage
-}
-
-// PodResourceInfo represents the resource information for a pod.
-type PodResourceInfo[T ResourceInfo] struct {
-	ContainerInfoLists map[string]T // map container with its resource
-
-}
-
-// ResourceQuery represents a query for a specific resource.
-type ResourceQuery[T ResourceInfo] interface {
-	GetPodResourceInfo(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[T], error)
-	//GetPodResourceInfo() PodResourceInfo[T]
-}
-
-// PodResourceQuery is a generic struct for querying pod resources.
-type PodResourceQuery[T ResourceInfo] struct {
-	PodResourceInfo PodResourceInfo[T]
-	QueryTemplate   string
-	IsRate          bool
-	ResourceType    string // Add ResourceType field
-}
-
-// PodCpuInfo represents the CPU resource information for a pod.
-type PodCpuInfo struct {
-	PodResourceInfo[*ContainerCpuResourceInfo]
-}
-
-// PodCpuQuery represents a query for CPU resources.
-type PodCpuQuery struct {
-	PodResourceQuery[*ContainerCpuResourceInfo]
 }
 
 func (podcpuquery *PodCpuQuery) GetPodResourceInfo(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[*ContainerCpuResourceInfo], error) {
@@ -123,16 +61,6 @@ func NewPodCpuQuery() *PodCpuQuery {
 	}
 }
 
-// PodMemoryInfo represents the memory resource information for a pod.
-type PodMemoryInfo struct {
-	PodResourceInfo[*ContainerMemoryResourceInfo]
-}
-
-// PodMemoryQuery represents a query for memory resources.
-type PodMemoryQuery struct {
-	PodResourceQuery[*ContainerMemoryResourceInfo]
-}
-
 func (podmemquery *PodMemoryQuery) GetPodResourceInfo(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[*ContainerMemoryResourceInfo], error) {
 	return podmemquery.PodResourceQuery.GetPodResourceInfo(pod, namespace, v1api, ctx, runningdays)
 }
@@ -146,33 +74,6 @@ func NewPodMemoryQuery() *PodMemoryQuery {
 			ResourceType:  "memory", // Set ResourceType to "memory"
 		},
 	}
-}
-
-type UnitResourceInfo[T ResourceInfo] struct {
-	WorkLoad
-	PodResourceInfoLists      map[string]PodResourceInfo[T] // map pod with its resource
-	ContainerMaxResourceUsage map[string]float64
-	Wasted                    float64
-}
-type UnitCpuResourceInfo struct {
-	UnitResourceInfo[*ContainerCpuResourceInfo]
-}
-type UnitMemoryResourceInfo struct {
-	UnitResourceInfo[*ContainerMemoryResourceInfo]
-}
-type NamespaceResourceInfo[T ResourceInfo] struct {
-	NamespaceName         string
-	UnitResourceInfoLists map[string]UnitResourceInfo[T] // map unit with its resource
-}
-type NamespaceCpuResourceInfo struct {
-	NamespaceResourceInfo[*ContainerCpuResourceInfo]
-}
-type NamespaceMemoryResourceInfo struct {
-	NamespaceResourceInfo[*ContainerMemoryResourceInfo]
-}
-
-type GetMaxUsage[T ResourceInfo] interface {
-	GetContainerMaxUsage(map[string]PodResourceInfo[T])
 }
 
 func (unitinfo *UnitResourceInfo[T]) GetContainerMaxUsage(podresinfomap map[string]PodResourceInfo[T]) {
@@ -302,6 +203,7 @@ func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clien
 	return podResourceInfoMap, nil
 }
 
+/*
 // GetPodsMaxContainerCpuUsage retrieves the maximum CPU usage for all containers in a list of pods.
 func GetPodsMaxContainerCpuUsage(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string) (map[string]PodCpuInfo, error) {
 	result, err := GetPodsResourceInfo(v1api, clientset, ctx, pods, namespace, func() *PodCpuQuery { return NewPodCpuQuery() })
@@ -316,22 +218,8 @@ func GetPodsMaxContainerCpuUsage(v1api v1.API, clientset *kubernetes.Clientset, 
 	//log.Debug().Msgf("the cpu result is %+v", cpuResult)
 	return cpuResult, nil
 }
-
-/*
-// GetPodsMaxContainerMemoryUsage retrieves the maximum memory usage for all containers in a list of pods.
-func GetPodsMaxContainerMemoryUsage(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string) (map[string]PodMemoryInfo, error) {
-	result, err := GetPodsMaxContainerResourceUsage(v1api, clientset, ctx, pods, namespace, func() *PodMemoryQuery { return NewPodMemoryQuery() })
-	if err != nil {
-		return nil, err
-	}
-	log.Debug().Msgf("the query memory result is %+v", result)
-	memoryResult := make(map[string]PodMemoryInfo)
-	for k, v := range result {
-		memoryResult[k] = PodMemoryInfo{PodResourceInfo: v}
-	}
-	return memoryResult, nil
-}
 */
+
 // GetRunningDays calculates the number of days a pod has been running.
 func GetRunningDays(pod corev1.Pod) int {
 	startTime := pod.Status.StartTime
