@@ -269,58 +269,61 @@ func WriteExcelHeaderForMemory(file *excelize.File) error {
 }
 
 func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname string, unitres UnitResourceInfo[T], count int) (int, error) {
-	for _, podresinfo := range unitres.PodResourceInfoLists {
 
-		//for _, podresinfo := range podresourceinfomap {
-		var suggestedresrequestmap = make(map[string]string)
-		suggestreslimitmap := make(map[string]float64)
-		switch any(podresinfo).(type) {
+	suggestedresrequestmap := make(map[string]string)
+	suggestreslimitmap := make(map[string]float64)
+
+	//for _, podresinfo := range podresourceinfomap {
+
+	// Create a new map with the correct type
+
+	for podName, podResInfo := range unitres.PodResourceInfoLists {
+		switch any(podResInfo).(type) {
 		case PodResourceInfo[*ContainerCpuResourceInfo]:
-			// Create a new map with the correct type
 			newPodResourceInfoMap := make(map[string]PodResourceInfo[*ContainerCpuResourceInfo])
-			for podName, podResInfo := range podresourceinfomap {
-				// Create a new ContainerInfoLists map with the correct type
-				newContainerInfoLists := make(map[string]*ContainerCpuResourceInfo)
-				for containerName, containerInfo := range podResInfo.ContainerInfoLists {
-					// Perform the type assertion
-					if cpuInfo, ok := any(containerInfo).(*ContainerCpuResourceInfo); ok {
-						newContainerInfoLists[containerName] = cpuInfo
-					} else {
-						return count, fmt.Errorf("unexpected type: %T, expected *ContainerCpuResourceInfo", containerInfo)
-					}
+			// Create a new ContainerInfoLists map with the correct type
+			newContainerInfoLists := make(map[string]*ContainerCpuResourceInfo)
+			for containerName, containerInfo := range podResInfo.ContainerInfoLists {
+				// Perform the type assertion
+				if cpuInfo, ok := any(containerInfo).(*ContainerCpuResourceInfo); ok {
+					newContainerInfoLists[containerName] = cpuInfo
+				} else {
+					return count, fmt.Errorf("unexpected type: %T, expected *ContainerCpuResourceInfo", containerInfo)
 				}
-				// Create a new PodResourceInfo with the correctly typed ContainerInfoLists
-				newPodResourceInfoMap[podName] = PodResourceInfo[*ContainerCpuResourceInfo]{ContainerInfoLists: newContainerInfoLists}
 			}
+			// Create a new PodResourceInfo with the correctly typed ContainerInfoLists
+			newPodResourceInfoMap[podName] = PodResourceInfo[*ContainerCpuResourceInfo]{ContainerInfoLists: newContainerInfoLists}
+
 			// Create a new UnitResourceInfo with the correctly typed PodResourceInfoLists
 			unitRes := UnitResourceInfo[*ContainerCpuResourceInfo]{PodResourceInfoLists: newPodResourceInfoMap}
 			suggestedresrequestmap = GetHumanReadableCpuRequest(GetSuggestedResourceRequest(unitRes))
 			suggestreslimitmap = GetSuggestedCpuLimit(UnitCpuResourceInfo{UnitResourceInfo: unitRes})
+
 		case PodResourceInfo[*ContainerMemoryResourceInfo]:
 			newPodResourceInfoMap := make(map[string]PodResourceInfo[*ContainerMemoryResourceInfo])
-			for podName, podResInfo := range podresourceinfomap {
-				// Create a new ContainerInfoLists map with the correct type
-				newContainerInfoLists := make(map[string]*ContainerMemoryResourceInfo)
-				for containerName, containerInfo := range podResInfo.ContainerInfoLists {
-					// Perform the type assertion
-					if memInfo, ok := any(containerInfo).(*ContainerMemoryResourceInfo); ok {
-						newContainerInfoLists[containerName] = memInfo
-					} else {
-						return count, fmt.Errorf("unexpected type: %T, expected *ContainerCpuResourceInfo", containerInfo)
-					}
+
+			// Create a new ContainerInfoLists map with the correct type
+			newContainerInfoLists := make(map[string]*ContainerMemoryResourceInfo)
+			for containerName, containerInfo := range podResInfo.ContainerInfoLists {
+				// Perform the type assertion
+				if memInfo, ok := any(containerInfo).(*ContainerMemoryResourceInfo); ok {
+					newContainerInfoLists[containerName] = memInfo
+				} else {
+					return count, fmt.Errorf("unexpected type: %T, expected *ContainerCpuResourceInfo", containerInfo)
 				}
-				// Create a new PodResourceInfo with the correctly typed ContainerInfoLists
-				newPodResourceInfoMap[podName] = PodResourceInfo[*ContainerMemoryResourceInfo]{ContainerInfoLists: newContainerInfoLists}
 			}
+			// Create a new PodResourceInfo with the correctly typed ContainerInfoLists
+			newPodResourceInfoMap[podName] = PodResourceInfo[*ContainerMemoryResourceInfo]{ContainerInfoLists: newContainerInfoLists}
+
 			// No type assertion needed here, as the type is already correct
 			unitRes := UnitResourceInfo[*ContainerMemoryResourceInfo]{PodResourceInfoLists: newPodResourceInfoMap}
 			suggestedresrequestmap = GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitRes))
 
 		default:
-			return count, fmt.Errorf("unsupported resource type: %T", podresinfo)
+			return count, fmt.Errorf("unsupported resource type: %T", podResInfo)
 		}
 		// 基于container，如果基于containerinfolists,在多副本时数据重复
-		for containername := range podresinfo.ContainerInfoLists {
+		for containername := range podResInfo.ContainerInfoLists {
 
 			cellvaluelists := []CellValue{
 				{
@@ -341,7 +344,7 @@ func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname st
 				},
 				{
 					Cell:  fmt.Sprintf("E%d", count),
-					Value: podresinfo.ContainerInfoLists[containername].GetRequest(),
+					Value: podResInfo.ContainerInfoLists[containername].GetRequest(),
 				},
 				{
 					Cell:  fmt.Sprintf("F%d", count),
@@ -349,7 +352,7 @@ func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname st
 				},
 				{
 					Cell:  fmt.Sprintf("G%d", count),
-					Value: podresinfo.ContainerInfoLists[containername].GetLimit(),
+					Value: podResInfo.ContainerInfoLists[containername].GetLimit(),
 				},
 				{
 					Cell: fmt.Sprintf("I%d", count),
@@ -357,7 +360,7 @@ func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname st
 					Value: CalcuateWasteByUnit(podresourceinfomap),
 				},
 			}
-			if _, ok := any(podresinfo).(PodResourceInfo[*ContainerCpuResourceInfo]); ok {
+			if _, ok := any(podResInfo).(PodResourceInfo[*ContainerCpuResourceInfo]); ok {
 				cellvaluelists = append(cellvaluelists, CellValue{Cell: fmt.Sprintf("H%d", count), Value: suggestreslimitmap[containername]})
 			}
 
