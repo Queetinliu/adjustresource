@@ -16,7 +16,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-const concurrentlimit = 10
+const concurrentlimit = 5
 
 // 这里使用指针，否则podmemoryinfo会被复制，导致数据不对
 func (containermeminfo *ContainerMemoryResourceInfo) GetRequest() resource.Quantity {
@@ -82,6 +82,9 @@ func (unitinfo *UnitResourceInfo[T]) GetContainerMaxUsage(podresinfomap map[stri
 		for containerName, containerInfo := range podResourceInfo.ContainerInfoLists {
 			containerMaxResourceUsage[containerName] = math.Max(containerInfo.GetUsage(), containerMaxResourceUsage[containerName])
 		}
+	}
+	for containername, maxusage := range containerMaxResourceUsage {
+		log.Debug().Msgf("in namepsace %s in workload name is %s,type is %s in the container %s max usage is %f", unitinfo.Namespace, unitinfo.Name, unitinfo.Type, containername, maxusage)
 	}
 	unitinfo.ContainerMaxResourceUsage = containerMaxResourceUsage
 }

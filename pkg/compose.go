@@ -203,16 +203,19 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 			namespacememoryinfo := &NamespaceResourceInfo[*ContainerMemoryResourceInfo]{
 				NamespaceName: namespaceresinfo.NamespaceName,
 			}
+			unitmemoryinfolist := UnitResourceInfo[*ContainerMemoryResourceInfo]{}
+			unitmemoryinfomap := make(map[string]UnitResourceInfo[*ContainerMemoryResourceInfo])
+
 			for unitname, unitresinfolist := range namespaceresinfo.UnitResourceInfoLists {
-				unitmemoryinfolist := UnitResourceInfo[*ContainerMemoryResourceInfo]{
-					WorkLoad: WorkLoad{
-						Name:      unitname,
-						Type:      unitresinfolist.Type,
-						Namespace: unitresinfolist.Namespace,
-					},
-					ContainerMaxResourceUsage: unitresinfolist.ContainerMaxResourceUsage,
+				unitmemoryinfolist.WorkLoad = WorkLoad{
+					Name:      unitresinfolist.Name,
+					Type:      unitresinfolist.Type,
+					Namespace: unitresinfolist.Namespace,
 				}
-				//unitcpuinfo := &UnitCpuResourceInfo{}
+
+				unitmemoryinfolist.ContainerMaxResourceUsage = unitresinfolist.ContainerMaxResourceUsage
+				unitmemoryinfolist.Wasted = unitresinfolist.Wasted
+
 				podmemoryinfomap := make(map[string]PodResourceInfo[*ContainerMemoryResourceInfo])
 				podmemoryinfo := PodResourceInfo[*ContainerMemoryResourceInfo]{}
 				for podname, podresinfo := range unitresinfolist.PodResourceInfoLists {
@@ -231,15 +234,18 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 					podmemoryinfo.ContainerInfoLists = containerresmap
 					podmemoryinfomap[podname] = podmemoryinfo
 				}
+
 				unitmemoryinfolist.PodResourceInfoLists = podmemoryinfomap
-				namespacememoryinfo.UnitResourceInfoLists[unitname] = unitmemoryinfolist
+				unitmemoryinfomap[unitname] = unitmemoryinfolist
 			}
+
+			namespacememoryinfo.UnitResourceInfoLists = unitmemoryinfomap
 			namespacememoryinfolist[i] = *namespacememoryinfo
 		}
 		memorybynamespace := &MemoryByNameSpace{
 			ResourceByNameSpace: ResourceByNameSpace[*ContainerMemoryResourceInfo]{
 				Filename:         bynamespacefilename,
-				ResourceInfoList: namespacememoryinfolist,
+				ResourceInfoList: namespacememoryinfolist[:10],
 			}}
 
 		err = memorybynamespace.WriteExcel()
@@ -255,10 +261,12 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 					Namespace: wasteunitresinfo.Namespace,
 				},
 				ContainerMaxResourceUsage: wasteunitresinfo.ContainerMaxResourceUsage,
+				Wasted:                    wasteunitresinfo.Wasted,
 			}
 			podmemoryinfomap := make(map[string]PodResourceInfo[*ContainerMemoryResourceInfo])
 			podmemoryinfo := PodResourceInfo[*ContainerMemoryResourceInfo]{}
 			for podname, podresinfo := range wasteunitresinfo.PodResourceInfoLists {
+				containermemoryinfomap := make(map[string]*ContainerMemoryResourceInfo)
 				for containername, containerresinfo := range podresinfo.ContainerInfoLists {
 					containermemoryinfo := &ContainerMemoryResourceInfo{
 						ContainerResourceInfo: ContainerResourceInfo[*ContainerMemoryResourceInfo]{
@@ -267,9 +275,10 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 							Usage:   containerresinfo.GetUsage(),
 						},
 					}
-					podmemoryinfo.ContainerInfoLists[containername] = containermemoryinfo
+					containermemoryinfomap[containername] = containermemoryinfo
 
 				}
+				podmemoryinfo.ContainerInfoLists = containermemoryinfomap
 				podmemoryinfomap[podname] = podmemoryinfo
 			}
 			wasteunitmemoryinfo.PodResourceInfoLists = podmemoryinfomap

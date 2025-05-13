@@ -82,7 +82,7 @@ func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset
 	unitresourceinfo.PodResourceInfoLists = podResourceInfoMap
 	unitresourceinfo.GetContainerMaxUsage(unitresourceinfo.PodResourceInfoLists)
 	unitresourceinfo.Wasted = CalcuateWasteByUnit(unitresourceinfo.PodResourceInfoLists)
-	log.Debug().Msgf("the unitresourceinfo is %#v", unitresourceinfo)
+	//log.Debug().Msgf("the unitresourceinfo is %#v", unitresourceinfo)
 	return unitresourceinfo, err
 }
 
@@ -289,7 +289,24 @@ func processWorkloadResource(v1api v1.API, clientset *kubernetes.Clientset, ctx 
 		}
 		return unitResourceInfo, nil
 	case "memory":
-		return processWorkloadMemory(v1api, clientset, ctx, workload, ns)
+		memoryResourceInfo, err := processWorkloadMemory(v1api, clientset, ctx, workload, ns)
+		if err != nil {
+			return nil, err
+		}
+		// Assuming cpuResourceInfo is of a concrete type like UnitCpuResourceInfo
+		// You need to adapt this part based on your actual UnitCpuResourceInfo structure
+		//typedCpuResourceInfo, ok := cpuResourceInfo.(UnitCpuResourceInfo) // Replace UnitCpuResourceInfo with your actual type
+		//if !ok {
+		//	return nil, fmt.Errorf("unexpected type from processWorkloadCpu: %T", cpuResourceInfo)
+		//}
+		unitResourceInfo := UnitResourceInfo[*ContainerMemoryResourceInfo]{
+			WorkLoad:                  memoryResourceInfo.WorkLoad,                  // Adapt field names as needed
+			ContainerMaxResourceUsage: memoryResourceInfo.ContainerMaxResourceUsage, // Adapt field names
+			PodResourceInfoLists:      memoryResourceInfo.PodResourceInfoLists,      // Adapt field names
+			Wasted:                    memoryResourceInfo.Wasted,
+		}
+		return unitResourceInfo, nil
+		//return processWorkloadMemory(v1api, clientset, ctx, workload, ns)
 		//unitresourceinfo, err := processWorkloadMemory(v1api, clientset, ctx, workload, ns)
 		//if err != nil {
 		//	return nil, err

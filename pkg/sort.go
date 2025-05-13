@@ -65,15 +65,20 @@ func CalcuateWaste(resourceinfo ResourceInfo) float64 {
 
 func GetSuggestedResourceRequest[T ResourceInfo](unitresource UnitResourceInfo[T]) map[string]float64 {
 	suggestedrequest := make(map[string]float64)
-	for containername, maxcpusage := range unitresource.ContainerMaxResourceUsage {
-		suggestedrequest[containername] = maxcpusage
+	for containername, maxresusage := range unitresource.ContainerMaxResourceUsage {
+		suggestedrequest[containername] = maxresusage
 	}
 	for _, podresinfo := range unitresource.PodResourceInfoLists {
 		for containername, containerinfo := range podresinfo.ContainerInfoLists {
 
 			req := containerinfo.GetRequest()
-			if req.AsApproximateFloat64() < suggestedrequest[containername] {
-				suggestedrequest[containername] = req.AsApproximateFloat64()
+			switch any(unitresource).(type) {
+			//对于cpu,因为cpu为可压缩资源，如果请求值小于资源最大值，则建议请求值为请求值，否则建议请求值为资源最大值
+			case UnitResourceInfo[*ContainerCpuResourceInfo]:
+				if req.AsApproximateFloat64() < suggestedrequest[containername] {
+					suggestedrequest[containername] = req.AsApproximateFloat64()
+				}
+				// 对于内存，请求值直接使用资源使用最大值
 			}
 
 		}
