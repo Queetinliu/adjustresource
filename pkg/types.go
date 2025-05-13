@@ -111,3 +111,33 @@ type NamespaceMemoryResourceInfo struct {
 type GetMaxUsage[T ResourceInfo] interface {
 	GetContainerMaxUsage(map[string]PodResourceInfo[T])
 }
+
+type ResourceByNameSpace[T ResourceInfo] struct {
+	Filename         string
+	ResourceInfoList []NamespaceResourceInfo[T]
+}
+
+type CpuByNameSpace struct {
+	ResourceByNameSpace[*ContainerCpuResourceInfo]
+}
+
+type MemoryByNameSpace struct {
+	ResourceByNameSpace[*ContainerMemoryResourceInfo]
+}
+
+type ResourceByUnit[T ResourceInfo] struct {
+	Filename         string
+	ResourceInfoList []UnitResourceInfo[T]
+}
+
+type CpuByUnit struct {
+	ResourceByUnit[*ContainerCpuResourceInfo]
+}
+
+type MemoryByUnit struct {
+	ResourceByUnit[*ContainerMemoryResourceInfo]
+}
+
+type WriteExceler[T ResourceInfo] interface {
+	WriteExcel() error
+}

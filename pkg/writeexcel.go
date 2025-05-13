@@ -12,35 +12,7 @@ const (
 	excelpath = "/root/k8scpuadjust"
 )
 
-type ResourceByNameSpace[T ResourceInfo] struct {
-	Filename         string
-	ResourceInfoList []NamespaceResourceInfo[T]
-}
 
-type CpuByNameSpace struct {
-	ResourceByNameSpace[*ContainerCpuResourceInfo]
-}
-
-type MemoryByNameSpace struct {
-	ResourceByNameSpace[*ContainerMemoryResourceInfo]
-}
-
-type ResourceByUnit[T ResourceInfo] struct {
-	Filename         string
-	ResourceInfoList []UnitResourceInfo[T]
-}
-
-type CpuByUnit struct {
-	ResourceByUnit[*ContainerCpuResourceInfo]
-}
-
-type MemoryByUnit struct {
-	ResourceByUnit[*ContainerMemoryResourceInfo]
-}
-
-type WriteExceler[T ResourceInfo] interface {
-	WriteExcel() error
-}
 
 var columnwidth = make(map[string]int)
 
