@@ -94,14 +94,6 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 			unitcpuinfolist := UnitResourceInfo[*ContainerCpuResourceInfo]{}
 			unitcpuinfomap := make(map[string]UnitResourceInfo[*ContainerCpuResourceInfo])
 
-			//{
-			//	WorkLoad: WorkLoad{
-			//		Name: unitname,
-			//		Type: unitresinfolist.Type,
-			//		Namespace: unitresinfolist.Namespace,
-			//	},
-			//	ContainerMaxResourceUsage: unitresinfolist.ContainerMaxResourceUsage,
-			//}
 			for unitname, unitresinfolist := range namespaceresinfo.UnitResourceInfoLists {
 				unitcpuinfolist.WorkLoad = WorkLoad{
 					Name:      unitresinfolist.Name,
@@ -110,7 +102,7 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 				}
 				unitcpuinfolist.ContainerMaxResourceUsage = unitresinfolist.ContainerMaxResourceUsage
 				unitcpuinfolist.Wasted = unitresinfolist.Wasted
-				//unitcpuinfo := &UnitCpuResourceInfo{}
+			
 				podcpuinfomap := make(map[string]PodResourceInfo[*ContainerCpuResourceInfo])
 				podcpuinfo := PodResourceInfo[*ContainerCpuResourceInfo]{}
 				for podname, podresinfo := range unitresinfolist.PodResourceInfoLists {
@@ -145,8 +137,6 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 			return fmt.Errorf("error writing CPU by namespace Excel: %w", err)
 		}
 
-		//wastecpuinfounitlists is []UnitResourceInfo[T], but T is not *ContainerCpuResourceInfo, so we need to convert it
-
 		wastecpuinfounitlistsTyped := make([]UnitResourceInfo[*ContainerCpuResourceInfo], len(wasteresinfounitlists))
 		for i, wasteunitresinfo := range wasteresinfounitlists {
 			wasteunitcpuinfo := &UnitResourceInfo[*ContainerCpuResourceInfo]{
@@ -171,7 +161,6 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 						},
 					}
 					containercpuinfomap[containername] = containercpuinfo
-					//podcpuinfo.ContainerInfoLists[containername] = containercpuinfo
 
 				}
 				podcpuinfo.ContainerInfoLists = containercpuinfomap

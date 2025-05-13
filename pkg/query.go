@@ -3,7 +3,6 @@ package pkg
 import (
 	"context"
 	"fmt"
-	//"reflect"
 	"slices"
 	"sync"
 
@@ -82,7 +81,6 @@ func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset
 	unitresourceinfo.PodResourceInfoLists = podResourceInfoMap
 	unitresourceinfo.GetContainerMaxUsage(unitresourceinfo.PodResourceInfoLists)
 	unitresourceinfo.Wasted = CalcuateWasteByUnit(unitresourceinfo.PodResourceInfoLists)
-	//log.Debug().Msgf("the unitresourceinfo is %#v", unitresourceinfo)
 	return unitresourceinfo, err
 }
 
@@ -127,21 +125,17 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 				return nil
 			}
 
-			//unitresourceinfolist := make([]UnitResourceInfo[T], 0)
-
 			// Process Deployments and StatefulSets
 			deployments, err := clientset.AppsV1().Deployments(ns).List(nsegctx, metav1.ListOptions{})
 			if err != nil {
 				return err
 			}
-			//deploymentsInterface := make([]interface{}, len(deployments.Items))
 			deployeg, deployegctx := errgroup.WithContext(nsegctx)
 			deployeg.SetLimit(concurrentlimit)
 			deploymu := &sync.Mutex{}
 			for _, item := range deployments.Items {
 				item := item
 				deployeg.Go(func() error {
-					// deploymentsInterface[i] = item
 					unitresourceinfo, err := processWorkloadResource(v1api, clientset, deployegctx, item, ns, resourcetype)
 					if err != nil {
 						return err
@@ -151,14 +145,11 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 						return fmt.Errorf("unexpected type for unit resource info: %T,expected %T", unitresourceinfo, *new(UnitResourceInfo[T]))
 
 					}
-					// maybe the item is the same in different namespace,so we use ns to ensure it's unique
-					// unitresourcemap[fmt.Sprintf("%s-%s", ns, item.Name)] = typedUnitResourceInfo
 					syncunitresmap.Store(fmt.Sprintf("%s-%s", ns, item.Name), typedUnitResourceInfo)
 					deploymu.Lock()
 					unitresourceinfolist = append(unitresourceinfolist, typedUnitResourceInfo)
 					defer deploymu.Unlock()
 					return nil
-					//unitresourceinfolist = append(unitresourceinfolist, typedUnitResourceInfo)
 				})
 			}
 			err = deployeg.Wait()
@@ -177,11 +168,10 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 			statefulseteg, statefulsetegctx := errgroup.WithContext(nsegctx)
 			statefulseteg.SetLimit(concurrentlimit)
 			statefulsetmu := &sync.Mutex{}
-			//statefulsetsInterface := make([]interface{}, len(statefulsets.Items))
+			
 			for _, item := range statefulsets.Items {
 				item := item
 				statefulseteg.Go(func() error {
-					// statefulsetsInterface[i] = item
 					unitresourceinfo, err := processWorkloadResource(v1api, clientset, statefulsetegctx, item, ns, resourcetype)
 					if err != nil {
 						return err
@@ -192,7 +182,6 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 						return fmt.Errorf("unexpected type for unit resource info: %T", unitresourceinfo)
 					}
 					statefulsetmu.Lock()
-					// unitresourcemap[fmt.Sprintf("%s-%s", ns, item.Name)] = typedUnitResourceInfo
 					unitresourceinfolist = append(unitresourceinfolist, typedUnitResourceInfo)
 					defer statefulsetmu.Unlock()
 					syncunitresmap.LoadOrStore(fmt.Sprintf("%s-%s", ns, item.Name), unitresourceinfo)
@@ -215,11 +204,9 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 			daemonseteg, daemonsetegctx := errgroup.WithContext(nsegctx)
 			daemonseteg.SetLimit(concurrentlimit)
 			daemonsetmu := &sync.Mutex{}
-			//daemonsetsInterface := make([]interface{}, len(daemonsets.Items))
 			for _, item := range daemonsets.Items {
 				item := item
 				daemonseteg.Go(func() error {
-					// daemonsetsInterface[i] = item
 					unitresourceinfo, err := processWorkloadResource(v1api, clientset, daemonsetegctx, item, ns, resourcetype)
 					if err != nil {
 						return err
@@ -228,7 +215,6 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 					if !ok {
 						return fmt.Errorf("unexpected type for unit resource info: %T", unitresourceinfo)
 					}
-					// unitresourcemap[fmt.Sprintf("%s-%s", ns, item.Name)] = typedUnitResourceInfo
 					daemonsetmu.Lock()
 					unitresourceinfolist = append(unitresourceinfolist, typedUnitResourceInfo)
 					defer daemonsetmu.Unlock()
@@ -265,22 +251,10 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 func processWorkloadResource(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string, resourcetype string) (interface{}, error) {
 	switch resourcetype {
 	case "cpu":
-		//unitresourceinfo, err := processWorkloadCpu(v1api, clientset, ctx, workload, ns)
-		//if err != nil {
-		//	return nil, err
-		//}
-		//return unitresourceinfo, nil
-		//return processWorkloadCpu(v1api, clientset, ctx, workload, ns)
 		cpuResourceInfo, err := processWorkloadCpu(v1api, clientset, ctx, workload, ns)
 		if err != nil {
 			return nil, err
 		}
-		// Assuming cpuResourceInfo is of a concrete type like UnitCpuResourceInfo
-		// You need to adapt this part based on your actual UnitCpuResourceInfo structure
-		//typedCpuResourceInfo, ok := cpuResourceInfo.(UnitCpuResourceInfo) // Replace UnitCpuResourceInfo with your actual type
-		//if !ok {
-		//	return nil, fmt.Errorf("unexpected type from processWorkloadCpu: %T", cpuResourceInfo)
-		//}
 		unitResourceInfo := UnitResourceInfo[*ContainerCpuResourceInfo]{
 			WorkLoad:                  cpuResourceInfo.WorkLoad,                  // Adapt field names as needed
 			ContainerMaxResourceUsage: cpuResourceInfo.ContainerMaxResourceUsage, // Adapt field names
@@ -293,12 +267,6 @@ func processWorkloadResource(v1api v1.API, clientset *kubernetes.Clientset, ctx 
 		if err != nil {
 			return nil, err
 		}
-		// Assuming cpuResourceInfo is of a concrete type like UnitCpuResourceInfo
-		// You need to adapt this part based on your actual UnitCpuResourceInfo structure
-		//typedCpuResourceInfo, ok := cpuResourceInfo.(UnitCpuResourceInfo) // Replace UnitCpuResourceInfo with your actual type
-		//if !ok {
-		//	return nil, fmt.Errorf("unexpected type from processWorkloadCpu: %T", cpuResourceInfo)
-		//}
 		unitResourceInfo := UnitResourceInfo[*ContainerMemoryResourceInfo]{
 			WorkLoad:                  memoryResourceInfo.WorkLoad,                  // Adapt field names as needed
 			ContainerMaxResourceUsage: memoryResourceInfo.ContainerMaxResourceUsage, // Adapt field names
@@ -306,12 +274,6 @@ func processWorkloadResource(v1api v1.API, clientset *kubernetes.Clientset, ctx 
 			Wasted:                    memoryResourceInfo.Wasted,
 		}
 		return unitResourceInfo, nil
-		//return processWorkloadMemory(v1api, clientset, ctx, workload, ns)
-		//unitresourceinfo, err := processWorkloadMemory(v1api, clientset, ctx, workload, ns)
-		//if err != nil {
-		//	return nil, err
-		//}
-		//return unitresourceinfo, nil
 	default:
 		return nil, fmt.Errorf("unsupported resource type: %s", resourcetype)
 	}

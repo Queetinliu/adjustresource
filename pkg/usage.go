@@ -8,7 +8,7 @@ import (
 	"github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/prometheus/common/model"
 	"github.com/rs/zerolog/log"
-	corev1 "k8s.io/api/core/v1"
+
 )
 
 func Query(v1api v1.API, ctx context.Context, query string) (model.SampleValue, error) {
@@ -30,6 +30,3 @@ func Query(v1api v1.API, ctx context.Context, query string) (model.SampleValue, 
 	return model.ZeroSample.Value, nil
 }
 
-type PodMaxGetter interface {
-	GetPodMax(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) error
-}

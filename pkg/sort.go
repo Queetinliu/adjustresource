@@ -14,35 +14,6 @@ func CalcuateWasteByNamespace[T ResourceInfo](nsresourceinfo NamespaceResourceIn
 	return sum
 }
 
-/*
-func CalcuateWasteByNamespace(resourceinfo interface{}) float64 {
-	sum := float64(0)
-	switch t := resourceinfo.(type) {
-	case NamespaceCpuInfo:
-		for _, cpuinfo := range t.CpuInfoLists {
-			for _, podcpuinfo := range cpuinfo.PodCpuInfoLists {
-				for _, containercpuinfo := range podcpuinfo.ContainerInfoLists {
-					sum += CalcuateWaste(containercpuinfo)
-				}
-			}
-		}
-
-	case NamespaceMemoryInfo:
-		for _, memoryinfo := range t.MemoryInfoLists {
-			for _, podmemoryinfo := range memoryinfo.PodMemoryInfoLists {
-				for _, containermemoryinfo := range podmemoryinfo.ContainerInfoLists {
-					sum += CalcuateWaste(containermemoryinfo)
-				}
-			}
-		}
-
-	default:
-		return 0
-	}
-	return sum
-}
-*/
-
 func CalcuateWasteByUnit[T ResourceInfo](podresourceinfomap map[string]PodResourceInfo[T]) float64 {
 	sum := float64(0)
 	for _, resourceinfo := range podresourceinfomap {

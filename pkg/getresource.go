@@ -131,16 +131,13 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(pod corev1.Pod, names
 			default:
 				return fmt.Errorf("unsupported resource type: %s", podResource.ResourceType)
 			}
-			//log.Debug().Msgf("the query template is %s", podResource.QueryTemplate)
-			//log.Debug().Msgf("the container name is %s,pod name is %s,namespace is %s,runningdays is %d", container.Name, pod.Name, namespace, runningdays)
+			
 			query := fmt.Sprintf(podResource.QueryTemplate, container.Name, pod.Name, namespace)
-			//log.Debug().Msgf("the before query is %s", query)
 			if podResource.IsRate {
 				query = fmt.Sprintf("avg_over_time(rate(%s[5m])[%dd:5m])", query, runningdays)
 			} else {
 				query = fmt.Sprintf("max(max_over_time(%s[%dd:1m]))", query, runningdays)
 			}
-			//log.Debug().Msgf("query is %s", query)
 			usage, err := Query(v1api, egCtxContainer, query)
 			if err != nil {
 				return err
@@ -170,7 +167,6 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(pod corev1.Pod, names
 
 }
 
-// GetPodsMaxContainerResourceUsage retrieves the maximum resource usage for all containers in a list of pods.
 
 func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string, newQuery func() Q) (map[string]PodResourceInfo[T], error) {
 	eg, egCtx := errgroup.WithContext(ctx)
@@ -205,23 +201,6 @@ func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clien
 
 	return podResourceInfoMap, nil
 }
-
-/*
-// GetPodsMaxContainerCpuUsage retrieves the maximum CPU usage for all containers in a list of pods.
-func GetPodsMaxContainerCpuUsage(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string) (map[string]PodCpuInfo, error) {
-	result, err := GetPodsResourceInfo(v1api, clientset, ctx, pods, namespace, func() *PodCpuQuery { return NewPodCpuQuery() })
-	if err != nil {
-		return nil, err
-	}
-	//log.Debug().Msgf("the query cpu result is %+v", result)
-	cpuResult := make(map[string]PodCpuInfo)
-	for k, v := range result {
-		cpuResult[k] = PodCpuInfo{PodResourceInfo: v}
-	}
-	//log.Debug().Msgf("the cpu result is %+v", cpuResult)
-	return cpuResult, nil
-}
-*/
 
 // GetRunningDays calculates the number of days a pod has been running.
 func GetRunningDays(pod corev1.Pod) int {

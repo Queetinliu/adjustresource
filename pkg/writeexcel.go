@@ -5,7 +5,6 @@ import (
 	"os"
 	"sort"
 
-	//"github.com/rs/zerolog/log"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -105,7 +104,6 @@ func SaveExcel(f *excelize.File, index int, filename string) error {
 		return err
 	}
 	return nil
-
 }
 
 func (nsres *ResourceByNameSpace[T]) WriteExcel() error {
@@ -129,16 +127,7 @@ func (nsres *ResourceByNameSpace[T]) WriteExcel() error {
 	}
 
 	rownumber := 2
-	//for _, namespaceinfo := range nsres.ResourceInfoList {
-	//	for _, unitinfo := range namespaceinfo.UnitResourceInfoLists {
-	//		rownumber, err = WriteContent[T](f, unitinfo.Name, unitinfo.Namespace, unitinfo.PodResourceInfoLists, rownumber)
-	//		if err!= nil {
-	//			return err
 
-	//		}
-	//	}
-	//)
-	// sort
 	for _, namespaceinfo := range nsres.ResourceInfoList {
 		// sort the namespaceinfo by the waste of the unit
 		podlist := make([]string, 0, len(namespaceinfo.UnitResourceInfoLists))
@@ -157,17 +146,7 @@ func (nsres *ResourceByNameSpace[T]) WriteExcel() error {
 			}
 		}
 	}
-	//for _, namespaceinfo := range nsres.ResourceInfoList {
-	// sort the namespaceinfo by the waste of the unit
 
-	//		for _, unitinfo := range namespaceinfo.UnitResourceInfoLists {
-
-	//			rownumber, err = WriteContent(f, unitinfo.Namespace, unitinfo.Name, unitinfo, rownumber)
-	//			if err != nil {
-	//				return err
-	//			}
-	//		}
-	//	}
 	err = SaveExcel(f, index, nsres.Filename)
 	if err != nil {
 		return err
@@ -179,7 +158,6 @@ func (cpunsres *CpuByNameSpace) WriteExcel() error {
 }
 func (memnsres *MemoryByNameSpace) WriteExcel() error {
 	return memnsres.ResourceByNameSpace.WriteExcel()
-
 }
 
 func (unitres *ResourceByUnit[T]) WriteExcel() error {
@@ -217,8 +195,6 @@ func (unitres *ResourceByUnit[T]) WriteExcel() error {
 }
 func (cpuunit *CpuByUnit) WriteExcel() error {
 	return cpuunit.ResourceByUnit.WriteExcel()
-
-	//return cpuunit.WriteExcel()
 }
 func (memunit *MemoryByUnit) WriteExcel() error {
 	return memunit.ResourceByUnit.WriteExcel()
@@ -361,8 +337,6 @@ func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname st
 				suggestreslimitmap[containername] = fmt.Sprintf("%f", suggestedcpulimit)
 			}
 
-			//suggestreslimitmap = GetSuggestedCpuLimit(UnitCpuResourceInfo{UnitResourceInfo: unitRes})
-
 		case PodResourceInfo[*ContainerMemoryResourceInfo]:
 			unitwasted = ByteCountSI(int64(CalcuateWasteByUnit(unitres.PodResourceInfoLists)))
 			suggestedresrequestmap = GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitres))
@@ -380,25 +354,9 @@ func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname st
 			// Create a new PodResourceInfo with the correctly typed ContainerInfoLists
 			newPodMemResourceInfoMap[podName] = PodResourceInfo[*ContainerMemoryResourceInfo]{ContainerInfoLists: newContainerInfoLists}
 
-			// No type assertion needed here, as the type is already correct
-			//unitRes := UnitResourceInfo[*ContainerMemoryResourceInfo]{PodResourceInfoLists: newPodMemResourceInfoMap}
-
-			//unitwasted = ByteCountSI(int64(CalcuateWasteByUnit(unitres.PodResourceInfoLists)))
-			//suggestedresrequestmap = GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitRes))
-
-			//log.Debug().Msgf("the unitRes is %+v", unitRes)
-
-			//for containername, suggestedresrequest := range suggestedresrequestmap {
-			//	log.Debug().Msgf("in namespace %s in unit with name %s,type %s for container %s the suggested request is %s", unitres.Namespace, unitres.Name, unitres.Type, containername, suggestedresrequest)
-			//}
-
-			//suggestreslimitmap = GetSuggestedMemoryLimit(UnitMemoryResourceInfo{UnitResourceInfo: unitRes})
-
 		default:
 			return rownumber, fmt.Errorf("unsupported resource type: %T", podResInfo)
 		}
-		//log.Debug().Msgf("the suggestedresrequestmap is %+v", suggestedresrequestmap)
-		//log.Debug().Msgf("the suggestreslimitmap is %+v", suggestreslimitmap)
 	}
 	// 如果一个pod有多个容器，byunit打印的数量会比实际多，因为每个容器都要打印
 	for _, podResInfo := range unitres.PodResourceInfoLists {
@@ -444,13 +402,9 @@ func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname st
 					Value: suggestreslimitmap[containername]},
 				{
 					Cell: fmt.Sprintf("I%d", rownumber),
-					// Convert podcpuinfomap to map[string]PodResourceInfo[*ContainerCpuResourceInfo]
 					Value: unitwasted,
 				},
 			}
-			//if _, ok := any(podResInfo).(PodResourceInfo[*ContainerCpuResourceInfo]); ok {
-			//	cellvaluelists = append(cellvaluelists, CellValue{Cell: fmt.Sprintf("H%d", rownumber), Value: suggestreslimitmap[containername]})
-			//}
 
 			for _, cellvalue := range cellvaluelists {
 				err := file.SetCellValue("Sheet1", cellvalue.Cell, cellvalue.Value)
