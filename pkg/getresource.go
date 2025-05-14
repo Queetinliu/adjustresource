@@ -86,7 +86,6 @@ func (unitinfo *UnitResourceInfo[T]) GetContainerMaxUsage(podresinfomap map[stri
 		}
 	}
 	for containername, maxusage := range containerMaxResourceUsage {
-		log.Debug().Msgf("the unitinfo type is %T", unitinfo)
 		switch any(unitinfo).(type) {
 		case *UnitResourceInfo[*ContainerCpuResourceInfo]:
 			log.Debug().Msgf("in namepsace %s in workload name is %s,type is %s in the container %s max average cpu usage is %f", unitinfo.Namespace, unitinfo.Name, unitinfo.Type, containername, maxusage)	
@@ -218,6 +217,7 @@ func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clien
 }
 
 // GetRunningDays calculates the number of days a pod has been running.
+/*
 func GetRunningDays(pod corev1.Pod) int {
 	startTime := pod.Status.StartTime
 	if startTime == nil {
@@ -230,6 +230,30 @@ func GetRunningDays(pod corev1.Pod) int {
 	}
 	return runningDays
 }
+	*/
+
+func GetRunningDays(pod corev1.Pod) int {
+	var startTime time.Time
+	var daysRunning int
+	currentTime := time.Now().UTC()
+	if pod.Status.StartTime != nil {
+		startTime = pod.Status.StartTime.Time
+		daysRunning = int(currentTime.Sub(startTime).Hours() / 24)
+		if daysRunning < 1 {
+			daysRunning = 1
+		}
+		if daysRunning > 15 {
+			daysRunning = 15
+		}
+	} else {
+		daysRunning = 15
+	}
+	return daysRunning
+}
+
+
+
+
 
 func Query(v1api v1.API, ctx context.Context, query string) (model.SampleValue, error) {
 	result, warnings, err := v1api.Query(ctx, query, time.Now())

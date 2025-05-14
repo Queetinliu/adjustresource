@@ -102,8 +102,8 @@ func GetHumanReadableCpuRequest(cpusuggestedcpureq map[string]float64) map[strin
 }
 
 // GetSuggestedCpuLimit calculates the suggested CPU limit for each container in a pod.
-func GetSuggestedCpuLimit(unitcpuinfo UnitCpuResourceInfo) map[string]float64 {
-	suggestedcpulimitmap := make(map[string]float64)
+func GetSuggestedCpuLimit(unitcpuinfo UnitCpuResourceInfo) map[string]int64 {
+	suggestedcpulimitmap := make(map[string]int64)
 	suggestedcpurequestmap := GetSuggestedResourceRequest(unitcpuinfo.UnitResourceInfo)
 	for _, podcpuinfo := range unitcpuinfo.PodResourceInfoLists {
 		for containername, containercpuinfo := range podcpuinfo.ContainerInfoLists {
@@ -113,9 +113,9 @@ func GetSuggestedCpuLimit(unitcpuinfo UnitCpuResourceInfo) map[string]float64 {
 				onehundredtimescpurequest = 24
 			}
 			if int64(onehundredtimescpurequest) > containercpuinfo.Limit.Value() {
-				suggestedcpulimitmap[containername] = math.Ceil(onehundredtimescpurequest)
+				suggestedcpulimitmap[containername] = int64(math.Ceil(onehundredtimescpurequest))
 			} else {
-				suggestedcpulimitmap[containername] = float64(containercpuinfo.Limit.AsApproximateFloat64())
+				suggestedcpulimitmap[containername] = int64(containercpuinfo.Limit.AsApproximateFloat64())
 			}
 		}
 	}
