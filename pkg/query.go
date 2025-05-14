@@ -8,7 +8,6 @@ import (
 
 	"github.com/prometheus/client_golang/api"
 	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
-	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 	k8sv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -233,7 +232,6 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 			})
 
 			namespaceresourceinfo.UnitResourceInfoLists = unitresourcemap
-			log.Debug().Msgf("the namespaceresourceinfo is %#v", namespaceresourceinfo)
 			nsmu.Lock()
 			namespaceresourceinfolist = append(namespaceresourceinfolist, namespaceresourceinfo)
 			defer nsmu.Unlock()

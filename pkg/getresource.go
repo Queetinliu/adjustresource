@@ -7,8 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/prometheus/client_golang/api/prometheus/v1"
+	
+	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/prometheus/common/model"
+
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 	corev1 "k8s.io/api/core/v1"
@@ -84,7 +86,13 @@ func (unitinfo *UnitResourceInfo[T]) GetContainerMaxUsage(podresinfomap map[stri
 		}
 	}
 	for containername, maxusage := range containerMaxResourceUsage {
-		log.Debug().Msgf("in namepsace %s in workload name is %s,type is %s in the container %s max usage is %f", unitinfo.Namespace, unitinfo.Name, unitinfo.Type, containername, maxusage)
+		log.Debug().Msgf("the unitinfo type is %T", unitinfo)
+		switch any(unitinfo).(type) {
+		case *UnitResourceInfo[*ContainerCpuResourceInfo]:
+			log.Debug().Msgf("in namepsace %s in workload name is %s,type is %s in the container %s max average cpu usage is %f", unitinfo.Namespace, unitinfo.Name, unitinfo.Type, containername, maxusage)	
+		case *UnitResourceInfo[*ContainerMemoryResourceInfo]:
+			log.Debug().Msgf("in namepsace %s in workload name is %s,type is %s in the container %s max maximum memory  usage is %f", unitinfo.Namespace, unitinfo.Name, unitinfo.Type, containername, maxusage)
+		}
 	}
 	unitinfo.ContainerMaxResourceUsage = containerMaxResourceUsage
 }
@@ -131,7 +139,7 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(pod corev1.Pod, names
 			default:
 				return fmt.Errorf("unsupported resource type: %s", podResource.ResourceType)
 			}
-			
+
 			query := fmt.Sprintf(podResource.QueryTemplate, container.Name, pod.Name, namespace)
 			if podResource.IsRate {
 				query = fmt.Sprintf("avg_over_time(rate(%s[5m])[%dd:5m])", query, runningdays)
@@ -143,11 +151,19 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(pod corev1.Pod, names
 				return err
 			}
 			if usage != model.ZeroSample.Value {
-				log.Debug().Msgf("in namespace %s pod %s container %s resource usage is %f", namespace, pod.Name, container.Name, usage)
+				switch podResource.ResourceType {
+				case "cpu":
+					log.Debug().Msgf("in namespace %s pod %s container %s average cpu usage is %f", namespace, pod.Name, container.Name, usage)
+				case "memory":
+					log.Debug().Msgf("in namespace %s pod %s container %s maximum memory usage is %f", namespace, pod.Name, container.Name, usage)
+				}
 				containerInfo.SetUsage(float64(usage))
 				containerInfoSyncMap.Store(container.Name, containerInfo)
+		        //return nil
+			} else {
+				log.Debug().Msgf("for query %s the result is zero", query)
+				//return fmt.Errorf("the query result is zero")
 			}
-
 			return nil
 		})
 	}
@@ -166,7 +182,6 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(pod corev1.Pod, names
 	return podResource.PodResourceInfo, nil
 
 }
-
 
 func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string, newQuery func() Q) (map[string]PodResourceInfo[T], error) {
 	eg, egCtx := errgroup.WithContext(ctx)
