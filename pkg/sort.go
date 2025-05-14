@@ -71,36 +71,7 @@ func GetSuggestedResourceRequest[T ResourceInfo](unitresource UnitResourceInfo[T
 	return suggestedrequest
 }
 
-/*
-// GetSuggestedCpuRequest calculates the suggested CPU request for each container in a pod.
-func GetSuggestedCpuRequest(unitcpuinfo UnitCpuResourceInfo) map[string]float64 {
-	suggestedcpurequest := make(map[string]float64)
-	// the podcpuinfo.ContainerMaxResourceUsage use the container name as key, it can replace ContainerMaxCpuUsageMap
-	for containername, maxcpusage := range unitcpuinfo.ContainerMaxResourceUsage {
-		suggestedcpurequest[containername] = maxcpusage
-	}
-	for _, podcpuinfo := range unitcpuinfo.PodResourceInfoLists {
-		for containername, containercpuinfo := range podcpuinfo.ContainerInfoLists {
 
-			if containercpuinfo.Request.AsApproximateFloat64() < suggestedcpurequest[containername] {
-			suggestedcpurequest[containername] = containercpuinfo.Request.AsApproximateFloat64()
-		}
-
-	}
-}
-	return suggestedcpurequest
-}
-
-// GetSuggestMemoryRequest calculates the suggested memory request for each container in a pod.
-func GetSuggestMemoryRequest(unitmeminfo UnitMemoryResourceInfo) map[string]float64 {
-	suggestedmemoryrequest := make(map[string]float64)
-	// the unitmeminfo.ContainerMaxResourceUsage use the container name as key, it can replace ContainerMaxMemoryUsageMap
-	for containername, maxmemoryusage := range unitmeminfo.ContainerMaxResourceUsage {
-		suggestedmemoryrequest[containername] = maxmemoryusage
-	}
-	return suggestedmemoryrequest
-}
-*/
 // GetSuggestedMemoryLimit calculates the suggested memory limit for each container in a pod.
 func GetSuggestedMemoryLimit(unitmeminfo UnitMemoryResourceInfo) map[string]float64 {
 	suggestedmemorylimit := make(map[string]float64)
@@ -172,21 +143,3 @@ func SortByNamespaceResourceWaste[T ResourceInfo](nsresinfolist []NamespaceResou
 	})
 	return nsresinfolist
 }
-
-/*
-// SortByNamespaceCpuWaste sorts a list of NamespaceCpuInfo by CPU waste in descending order.
-func SortByNamespaceCpuWaste(nscpuinfolist []NamespaceCpuInfo) []NamespaceCpuInfo {
-	sort.Slice(nscpuinfolist, func(i, j int) bool {
-		return CalcuateWasteByNamespace(nscpuinfolist[i]) > CalcuateWasteByNamespace(nscpuinfolist[j])
-	})
-	return nscpuinfolist
-}
-
-// SortByNamespaceMemoryWaste sorts a list of NamespaceMemoryInfo by memory waste in descending order.
-func SortByNamespaceMemoryWaste(nsmemoryinfolist []NamespaceMemoryInfo) []NamespaceMemoryInfo {
-	sort.Slice(nsmemoryinfolist, func(i, j int) bool {
-		return CalcuateWasteByNamespace(nsmemoryinfolist[i]) > CalcuateWasteByNamespace(nsmemoryinfolist[j])
-	})
-	return nsmemoryinfolist
-}
-*/

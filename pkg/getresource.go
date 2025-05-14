@@ -317,21 +317,6 @@ func GetPodsMaxContainerCpuUsage(v1api v1.API, clientset *kubernetes.Clientset, 
 	return cpuResult, nil
 }
 
-/*
-// GetPodsMaxContainerMemoryUsage retrieves the maximum memory usage for all containers in a list of pods.
-func GetPodsMaxContainerMemoryUsage(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string) (map[string]PodMemoryInfo, error) {
-	result, err := GetPodsMaxContainerResourceUsage(v1api, clientset, ctx, pods, namespace, func() *PodMemoryQuery { return NewPodMemoryQuery() })
-	if err != nil {
-		return nil, err
-	}
-	log.Debug().Msgf("the query memory result is %+v", result)
-	memoryResult := make(map[string]PodMemoryInfo)
-	for k, v := range result {
-		memoryResult[k] = PodMemoryInfo{PodResourceInfo: v}
-	}
-	return memoryResult, nil
-}
-*/
 // GetRunningDays calculates the number of days a pod has been running.
 func GetRunningDays(pod corev1.Pod) int {
 	startTime := pod.Status.StartTime
