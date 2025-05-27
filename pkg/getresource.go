@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
 	"sync"
 	"time"
 
-	
 	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/prometheus/common/model"
 
@@ -48,10 +48,11 @@ func (containercpuinfo *ContainerCpuResourceInfo) SetUsage(usage float64) {
 	containercpuinfo.Usage = usage
 }
 
-func (podcpuquery *PodCpuQuery) GetPodResourceInfo(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[*ContainerCpuResourceInfo], error) {
-	return podcpuquery.PodResourceQuery.GetPodResourceInfo(pod, namespace, v1api, ctx, runningdays)
+func (podcpuquery *PodCpuQuery) GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[*ContainerCpuResourceInfo], error) {
+	return podcpuquery.PodResourceQuery.GetPodResourceInfo(clusterctx, pod, namespace, v1api, ctx, runningdays)
 }
 
+/*
 // NewPodCpuQuery creates a new PodCpuQuery.
 func NewPodCpuQuery() *PodCpuQuery {
 	return &PodCpuQuery{
@@ -62,16 +63,39 @@ func NewPodCpuQuery() *PodCpuQuery {
 		},
 	}
 }
+*/
 
-func (podmemquery *PodMemoryQuery) GetPodResourceInfo(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[*ContainerMemoryResourceInfo], error) {
-	return podmemquery.PodResourceQuery.GetPodResourceInfo(pod, namespace, v1api, ctx, runningdays)
+func PodCpuQueryNew() *PodCpuQuery {
+	return &PodCpuQuery{
+		PodResourceQuery: PodResourceQuery[*ContainerCpuResourceInfo]{
+			QueryTemplate: "container_cpu_usage_seconds_total{container='%s',pod='%s',namespace='%s'}",
+			IsRate:        true,
+			ResourceType:  "cpu", // Set ResourceType to "cpu"
+		},
+	}
 }
 
+func (podmemquery *PodMemoryQuery) GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[*ContainerMemoryResourceInfo], error) {
+	return podmemquery.PodResourceQuery.GetPodResourceInfo(clusterctx, pod, namespace, v1api, ctx, runningdays)
+}
+
+/*
 // NewPodMemoryQuery creates a new PodMemoryQuery.
 func NewPodMemoryQuery() *PodMemoryQuery {
 	return &PodMemoryQuery{
 		PodResourceQuery: PodResourceQuery[*ContainerMemoryResourceInfo]{
 			QueryTemplate: "container_memory_working_set_bytes{container='%s',pod='%s', container!='POD',image!='',namespace='%s'}",
+			IsRate:        false,
+			ResourceType:  "memory", // Set ResourceType to "memory"
+		},
+	}
+}
+*/
+
+func PodMemoryQueryNew() *PodMemoryQuery {
+	return &PodMemoryQuery{
+		PodResourceQuery: PodResourceQuery[*ContainerMemoryResourceInfo]{
+			QueryTemplate: "container_memory_working_set_bytes{container='%s',pod='%s',namespace='%s'}",
 			IsRate:        false,
 			ResourceType:  "memory", // Set ResourceType to "memory"
 		},
@@ -88,7 +112,7 @@ func (unitinfo *UnitResourceInfo[T]) GetContainerMaxUsage(podresinfomap map[stri
 	for containername, maxusage := range containerMaxResourceUsage {
 		switch any(unitinfo).(type) {
 		case *UnitResourceInfo[*ContainerCpuResourceInfo]:
-			log.Debug().Msgf("in namepsace %s in workload name is %s,type is %s in the container %s max average cpu usage is %f", unitinfo.Namespace, unitinfo.Name, unitinfo.Type, containername, maxusage)	
+			log.Debug().Msgf("in namepsace %s in workload name is %s,type is %s in the container %s max average cpu usage is %f", unitinfo.Namespace, unitinfo.Name, unitinfo.Type, containername, maxusage)
 		case *UnitResourceInfo[*ContainerMemoryResourceInfo]:
 			log.Debug().Msgf("in namepsace %s in workload name is %s,type is %s in the container %s max maximum memory  usage is %f", unitinfo.Namespace, unitinfo.Name, unitinfo.Type, containername, maxusage)
 		}
@@ -104,7 +128,7 @@ func (unitmeminfo *UnitMemoryResourceInfo) GetContainerMaxUsage(podresinfomap ma
 }
 
 // GetPodMax retrieves the maximum resource usage for a pod's containers.
-func (podResource *PodResourceQuery[T]) GetPodResourceInfo(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[T], error) {
+func (podResource *PodResourceQuery[T]) GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[T], error) {
 	egContainer, egCtxContainer := errgroup.WithContext(ctx)
 	egContainer.SetLimit(concurrentlimit)
 
@@ -145,9 +169,15 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(pod corev1.Pod, names
 			} else {
 				query = fmt.Sprintf("max(max_over_time(%s[%dd:1m]))", query, runningdays)
 			}
-			usage, err := Query(v1api, egCtxContainer, query)
-			if err != nil {
-				return err
+			var usage model.SampleValue
+			var queryerr error
+			if strings.Contains(clusterctx, "tcs") {
+				usage, queryerr = Querytcs(clusterctx, query, time.Now().Format(time.RFC3339))
+			} else {
+				usage, queryerr = Query(v1api, egCtxContainer, query)
+			}
+			if queryerr != nil {
+				return queryerr
 			}
 			if usage != model.ZeroSample.Value {
 				switch podResource.ResourceType {
@@ -158,7 +188,7 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(pod corev1.Pod, names
 				}
 				containerInfo.SetUsage(float64(usage))
 				containerInfoSyncMap.Store(container.Name, containerInfo)
-		        //return nil
+				//return nil
 			} else {
 				log.Debug().Msgf("for query %s the result is zero", query)
 				//return fmt.Errorf("the query result is zero")
@@ -182,7 +212,7 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(pod corev1.Pod, names
 
 }
 
-func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, pods *corev1.PodList, namespace string, newQuery func() Q) (map[string]PodResourceInfo[T], error) {
+func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset *kubernetes.Clientset, clusterctx string, ctx context.Context, pods *corev1.PodList, namespace string, newQuery func() Q) (map[string]PodResourceInfo[T], error) {
 	eg, egCtx := errgroup.WithContext(ctx)
 	eg.SetLimit(concurrentlimit)
 
@@ -191,11 +221,11 @@ func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clien
 
 	for _, pod := range pods.Items {
 		eg.Go(func() error {
-			runningDays := GetRunningDays(pod)
+			runningDays := GetRunningDays(clusterctx, pod)
 			log.Debug().Msgf("in namespace %s pod %s running days is %d", namespace, pod.Name, runningDays)
 
 			query := newQuery()
-			resourceinfo, err := query.GetPodResourceInfo(pod, namespace, v1api, egCtx, runningDays)
+			resourceinfo, err := query.GetPodResourceInfo(clusterctx, pod, namespace, v1api, egCtx, runningDays)
 			if err != nil {
 				return err
 			}
@@ -216,23 +246,7 @@ func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clien
 	return podResourceInfoMap, nil
 }
 
-// GetRunningDays calculates the number of days a pod has been running.
-/*
-func GetRunningDays(pod corev1.Pod) int {
-	startTime := pod.Status.StartTime
-	if startTime == nil {
-		return 1
-	}
-	runningDuration := time.Since(startTime.Time)
-	runningDays := int(runningDuration.Hours() / 24)
-	if runningDays == 0 {
-		runningDays = 1
-	}
-	return runningDays
-}
-	*/
-
-func GetRunningDays(pod corev1.Pod) int {
+func GetRunningDays(clusterctx string, pod corev1.Pod) int {
 	var startTime time.Time
 	var daysRunning int
 	currentTime := time.Now().UTC()
@@ -243,17 +257,22 @@ func GetRunningDays(pod corev1.Pod) int {
 			daysRunning = 1
 		}
 		if daysRunning > 15 {
-			daysRunning = 15
+			if strings.Contains(clusterctx, "tcs") {
+				daysRunning = 7
+			} else {
+				daysRunning = 15
+			}
+
 		}
 	} else {
-		daysRunning = 15
+		if strings.Contains(clusterctx, "tcs") {
+			daysRunning = 7
+		} else {
+			daysRunning = 15
+		}
 	}
 	return daysRunning
 }
-
-
-
-
 
 func Query(v1api v1.API, ctx context.Context, query string) (model.SampleValue, error) {
 	result, warnings, err := v1api.Query(ctx, query, time.Now())

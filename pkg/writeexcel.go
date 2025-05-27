@@ -12,8 +12,6 @@ const (
 	excelpath = "/root/k8scpuadjust"
 )
 
-
-
 var columnwidth = make(map[string]int)
 
 func init() {
@@ -376,7 +374,7 @@ func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname st
 				{Cell: fmt.Sprintf("H%d", rownumber),
 					Value: suggestreslimitmap[containername]},
 				{
-					Cell: fmt.Sprintf("I%d", rownumber),
+					Cell:  fmt.Sprintf("I%d", rownumber),
 					Value: unitwasted,
 				},
 			}

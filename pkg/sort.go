@@ -113,6 +113,10 @@ func GetSuggestedCpuLimit(unitcpuinfo UnitCpuResourceInfo) map[string]int64 {
 				onehundredtimescpurequest = 24
 			}
 			if int64(onehundredtimescpurequest) > containercpuinfo.Limit.Value() {
+				if int64(math.Ceil(onehundredtimescpurequest)) == 0 {
+					suggestedcpulimitmap[containername] = 1
+					continue
+				}
 				suggestedcpulimitmap[containername] = int64(math.Ceil(onehundredtimescpurequest))
 			} else {
 				suggestedcpulimitmap[containername] = int64(containercpuinfo.Limit.AsApproximateFloat64())

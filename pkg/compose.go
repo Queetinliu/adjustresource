@@ -17,6 +17,7 @@ const (
 	dce4qc_prometheus_url   = "http://10.1.77.249:30072"
 	dce4prod_prometheus_url = "http://10.2.67.244:30072"
 	dce4dr_prometheus_url   = "http://30.2.67.244:30072"
+	tcs_prometheus_url      = "infrastore.yunapi3.tcs.tcstest.z-bank.com"
 )
 
 var clusterctxprometheusmap = make(map[string]string)
@@ -26,6 +27,7 @@ func init() {
 	clusterctxprometheusmap["dce4-qc"] = dce4qc_prometheus_url
 	clusterctxprometheusmap["dce4-prod"] = dce4prod_prometheus_url
 	clusterctxprometheusmap["dce4-dr"] = dce4prod_prometheus_url
+	clusterctxprometheusmap["tcs"] = tcs_prometheus_url
 }
 
 var excludenamespaces = []string{"dce-system", "demo", "devops", "dx-insight", "kube-system"}
@@ -84,8 +86,8 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 	// get the resourceinfo type
 	switch resourcetype {
 	case "cpu":
-		bynamespacefilename := fmt.Sprintf("%s-%s-bynamespace.xlsx", currcenttime, resourcetype)
-		byunitfilename := fmt.Sprintf("%s-%s-byunit.xlsx", currcenttime, resourcetype)
+		bynamespacefilename := fmt.Sprintf("%s-%s-%s-bynamespace.xlsx", *clusterctx, currcenttime, resourcetype)
+		byunitfilename := fmt.Sprintf("%s-%s-%s-byunit.xlsx", *clusterctx, currcenttime, resourcetype)
 		namespacecpuinfolist := make([]NamespaceResourceInfo[*ContainerCpuResourceInfo], len(namespaceresinfolist))
 		for i, namespaceresinfo := range namespaceresinfolist {
 			namespacecpuinfo := &NamespaceResourceInfo[*ContainerCpuResourceInfo]{
@@ -102,7 +104,7 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 				}
 				unitcpuinfolist.ContainerMaxResourceUsage = unitresinfolist.ContainerMaxResourceUsage
 				unitcpuinfolist.Wasted = unitresinfolist.Wasted
-			
+
 				podcpuinfomap := make(map[string]PodResourceInfo[*ContainerCpuResourceInfo])
 				podcpuinfo := PodResourceInfo[*ContainerCpuResourceInfo]{}
 				for podname, podresinfo := range unitresinfolist.PodResourceInfoLists {
@@ -185,8 +187,8 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 
 		return nil
 	case "memory":
-		bynamespacefilename := fmt.Sprintf("%s-%s-bynamespace.xlsx", currcenttime, resourcetype)
-		byunitfilename := fmt.Sprintf("%s-%s-byunit.xlsx", currcenttime, resourcetype)
+		bynamespacefilename := fmt.Sprintf("%s-%s-%s-bynamespace.xlsx", *clusterctx, currcenttime, resourcetype)
+		byunitfilename := fmt.Sprintf("%s-%s-%s-byunit.xlsx", *clusterctx, currcenttime, resourcetype)
 		namespacememoryinfolist := make([]NamespaceResourceInfo[*ContainerMemoryResourceInfo], len(namespaceresinfolist))
 		for i, namespaceresinfo := range namespaceresinfolist {
 			namespacememoryinfo := &NamespaceResourceInfo[*ContainerMemoryResourceInfo]{

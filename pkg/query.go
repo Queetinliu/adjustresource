@@ -8,6 +8,7 @@ import (
 
 	"github.com/prometheus/client_golang/api"
 	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
+	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 	k8sv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -38,7 +39,7 @@ func GetPrometheusAPi(clusterctx string) (v1.API, error) {
 
 }
 
-func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string, newQuery func() Q) (UnitResourceInfo[T], error) {
+func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clusterctx string, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string, newQuery func() Q) (UnitResourceInfo[T], error) {
 	unitresourceinfo := UnitResourceInfo[T]{}
 	var labels map[string]string
 	var name string
@@ -58,22 +59,51 @@ func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset
 	unitresourceinfo.WorkLoad.Name = name
 	unitresourceinfo.WorkLoad.Type = fmt.Sprintf("%T", workload)
 	unitresourceinfo.WorkLoad.Namespace = ns
-	var podlist corev1.PodList
+	var realpodlist corev1.PodList
+	var allpods []corev1.Pod
+
+	labelpodmap := make(map[string][]string)
 	for key, value := range labels {
 		labelselector := fmt.Sprintf("%s=%s", key, value)
 		pods, err := clientset.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: labelselector})
 		if err != nil {
 			return unitresourceinfo, err
 		}
-		var runningpods []corev1.Pod
+		var runningpods []string
 		for _, pod := range pods.Items {
 			if pod.Status.Phase == corev1.PodRunning {
-				runningpods = append(runningpods, pod)
+				found := false
+				for _, p := range allpods {
+					if pod.Name == p.Name {
+						found = true
+					}
+				}
+				if !found {
+					allpods = append(allpods, pod)
+				}
+				runningpods = append(runningpods, pod.Name)
 			}
 		}
-		podlist.Items = append(podlist.Items, runningpods...)
+		labelpodmap[labelselector] = runningpods
+		//podlist.Items = append(podlist.Items, runningpods...)
 	}
-	podResourceInfoMap, err := GetPodsResourceInfo(v1api, clientset, ctx, &podlist, ns, newQuery)
+	podlists := make([][]string, len(labelpodmap))
+	i := 0
+	for _, podlist := range labelpodmap {
+		podlists[i] = podlist
+		i++
+	}
+	results := Intersection(podlists...)
+	for _, result := range results {
+		for _, p := range allpods {
+			if p.Name == result {
+				realpodlist.Items = append(realpodlist.Items, p)
+			}
+		}
+	}
+
+	log.Debug().Msgf("in namespace %s for %s the pod number is %d", ns, name, len(realpodlist.Items))
+	podResourceInfoMap, err := GetPodsResourceInfo(v1api, clientset, clusterctx, ctx, &realpodlist, ns, newQuery)
 	if err != nil {
 		return unitresourceinfo, err
 	}
@@ -83,16 +113,35 @@ func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset
 	return unitresourceinfo, err
 }
 
-func processWorkloadCpu(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string) (UnitCpuResourceInfo, error) {
-	unitResourceInfo, err := processWorkload(v1api, clientset, ctx, workload, ns, func() ResourceQuery[*ContainerCpuResourceInfo] { return NewPodCpuQuery() })
+func Intersection[T comparable](slices ...[]T) []T {
+	counts := map[T]int{}
+	result := []T{}
+
+	for _, slice := range slices {
+		for _, val := range slice {
+			counts[val]++
+		}
+	}
+
+	for val, count := range counts {
+		if count == len(slices) {
+			result = append(result, val)
+		}
+	}
+
+	return result
+}
+
+func processWorkloadCpu(v1api v1.API, clusterctx string, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string) (UnitCpuResourceInfo, error) {
+	unitResourceInfo, err := processWorkload(v1api, clusterctx, clientset, ctx, workload, ns, func() ResourceQuery[*ContainerCpuResourceInfo] { return PodCpuQueryNew() })
 	if err != nil {
 		return UnitCpuResourceInfo{}, err
 	}
 	return UnitCpuResourceInfo{UnitResourceInfo: unitResourceInfo}, nil
 }
 
-func processWorkloadMemory(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string) (UnitMemoryResourceInfo, error) {
-	unitResourceInfo, err := processWorkload(v1api, clientset, ctx, workload, ns, func() ResourceQuery[*ContainerMemoryResourceInfo] { return NewPodMemoryQuery() })
+func processWorkloadMemory(v1api v1.API, clusterctx string, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string) (UnitMemoryResourceInfo, error) {
+	unitResourceInfo, err := processWorkload(v1api, clusterctx, clientset, ctx, workload, ns, func() ResourceQuery[*ContainerMemoryResourceInfo] { return PodMemoryQueryNew() })
 	if err != nil {
 		return UnitMemoryResourceInfo{}, err
 	}
@@ -135,7 +184,7 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 			for _, item := range deployments.Items {
 				item := item
 				deployeg.Go(func() error {
-					unitresourceinfo, err := processWorkloadResource(v1api, clientset, deployegctx, item, ns, resourcetype)
+					unitresourceinfo, err := processWorkloadResource(v1api, clusterctx, clientset, deployegctx, item, ns, resourcetype)
 					if err != nil {
 						return err
 					}
@@ -167,11 +216,11 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 			statefulseteg, statefulsetegctx := errgroup.WithContext(nsegctx)
 			statefulseteg.SetLimit(concurrentlimit)
 			statefulsetmu := &sync.Mutex{}
-			
+
 			for _, item := range statefulsets.Items {
 				item := item
 				statefulseteg.Go(func() error {
-					unitresourceinfo, err := processWorkloadResource(v1api, clientset, statefulsetegctx, item, ns, resourcetype)
+					unitresourceinfo, err := processWorkloadResource(v1api, clusterctx, clientset, statefulsetegctx, item, ns, resourcetype)
 					if err != nil {
 						return err
 					}
@@ -206,7 +255,7 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 			for _, item := range daemonsets.Items {
 				item := item
 				daemonseteg.Go(func() error {
-					unitresourceinfo, err := processWorkloadResource(v1api, clientset, daemonsetegctx, item, ns, resourcetype)
+					unitresourceinfo, err := processWorkloadResource(v1api, clusterctx, clientset, daemonsetegctx, item, ns, resourcetype)
 					if err != nil {
 						return err
 					}
@@ -246,10 +295,10 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 	return namespaceresourceinfolist, unitresourceinfolist, nil
 }
 
-func processWorkloadResource(v1api v1.API, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string, resourcetype string) (interface{}, error) {
+func processWorkloadResource(v1api v1.API, clusterctx string, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string, resourcetype string) (interface{}, error) {
 	switch resourcetype {
 	case "cpu":
-		cpuResourceInfo, err := processWorkloadCpu(v1api, clientset, ctx, workload, ns)
+		cpuResourceInfo, err := processWorkloadCpu(v1api, clusterctx, clientset, ctx, workload, ns)
 		if err != nil {
 			return nil, err
 		}
@@ -261,7 +310,7 @@ func processWorkloadResource(v1api v1.API, clientset *kubernetes.Clientset, ctx 
 		}
 		return unitResourceInfo, nil
 	case "memory":
-		memoryResourceInfo, err := processWorkloadMemory(v1api, clientset, ctx, workload, ns)
+		memoryResourceInfo, err := processWorkloadMemory(v1api, clusterctx, clientset, ctx, workload, ns)
 		if err != nil {
 			return nil, err
 		}

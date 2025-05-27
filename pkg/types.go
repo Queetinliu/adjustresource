@@ -53,7 +53,7 @@ type PodResourceInfo[T ResourceInfo] struct {
 
 // ResourceQuery represents a query for a specific resource.
 type ResourceQuery[T ResourceInfo] interface {
-	GetPodResourceInfo(pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[T], error)
+	GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[T], error)
 	//GetPodResourceInfo() PodResourceInfo[T]
 }
 
