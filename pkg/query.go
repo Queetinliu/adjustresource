@@ -113,6 +113,7 @@ func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clusterct
 	return unitresourceinfo, err
 }
 
+// from https://www.yellowduck.be/posts/intersecting-multiple-slices
 func Intersection[T comparable](slices ...[]T) []T {
 	counts := map[T]int{}
 	result := []T{}
