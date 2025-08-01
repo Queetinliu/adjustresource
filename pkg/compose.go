@@ -57,17 +57,18 @@ func QueryAndWrite() error {
 	if err != nil {
 		return err
 	}
-	if *reporttype == "cpu" {
+	switch *reporttype {
+	case "cpu":
 		err = GetResourceWaste[*ContainerCpuResourceInfo](clientset, clusterctx, namespaces, "cpu")
 		if err != nil {
 			return err
 		}
-	} else if *reporttype == "memory" {
+	case "memory":
 		err = GetResourceWaste[*ContainerMemoryResourceInfo](clientset, clusterctx, namespaces, "memory")
 		if err != nil {
 			return err
 		}
-	} else {
+	default:
 		return fmt.Errorf("the report type is not supported,only cpu and memory are supported")
 	}
 	return nil
