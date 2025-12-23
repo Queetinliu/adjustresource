@@ -308,11 +308,15 @@ func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname st
 			}
 
 		case PodResourceInfo[*ContainerMemoryResourceInfo]:
-			unitwasted = ByteCountSI(int64(CalcuateWasteByUnit(unitres.PodResourceInfoLists)))
+			unitwasted = ByteCountIEC(int64(CalcuateWasteByUnit(unitres.PodResourceInfoLists)))
 			//convert to human readable may cause loss of precision,so we need't convert for memory
-			for containername, suggestedmemoryrequest := range GetSuggestedResourceRequest(unitres) {
-				suggestedresrequestmap[containername] = fmt.Sprintf("%d", int64(suggestedmemoryrequest))
-			}
+			// for containername, suggestedmemoryrequest := range GetSuggestedResourceRequest(unitres) {
+			// 	suggestedresrequestmap[containername] = fmt.Sprintf("%d", int64(suggestedmemoryrequest))
+			// }
+            // get memory request
+			suggestedresrequestmap = GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitres))
+    
+
 			suggestreslimitmap = suggestedresrequestmap
 			// Create a new ContainerInfoLists map with the correct type
 			newContainerInfoLists := make(map[string]*ContainerMemoryResourceInfo)

@@ -63,7 +63,7 @@ func GetSuggestedMemoryLimit(unitmeminfo UnitMemoryResourceInfo) map[string]floa
 
 	// the podmeminfo.ContainerMaxResourceUsage use the container name as key, it can replace ContainerMaxMemoryUsageMap
 	for containername, maxmemoryusage := range unitmeminfo.ContainerMaxResourceUsage {
-		suggestedmemorylimit[containername] = maxmemoryusage
+		suggestedmemorylimit[containername] = maxmemoryusage*1.2
 	}
 	return suggestedmemorylimit
 }
@@ -72,14 +72,13 @@ func GetSuggestedMemoryLimit(unitmeminfo UnitMemoryResourceInfo) map[string]floa
 func GetHumanReadableMemoryRequest(memrequest map[string]float64) map[string]string {
 	humanreadablecpureq := make(map[string]string)
 	for containername, suggestedmemreq := range memrequest {
-		humanreadablecpureq[containername] = ByteCountSI(int64(suggestedmemreq))
+		humanreadablecpureq[containername] = ByteCountIEC(int64(suggestedmemreq*1.2))
 	}
 	return humanreadablecpureq
 }
 
-// ByteCountSI converts bytes to a human-readable format (SI units).
-func ByteCountSI(b int64) string {
-	const unit = 1000
+func ByteCountIEC(b int64) string {
+	const unit = 1024
 	if b < unit {
 		return fmt.Sprintf("%d B", b)
 	}
@@ -88,9 +87,10 @@ func ByteCountSI(b int64) string {
 		div *= unit
 		exp++
 	}
-	return fmt.Sprintf("%.1f %cB",
-		float64(b)/float64(div), "kMGTPE"[exp])
+	return fmt.Sprintf("%.1f %ciB",
+		float64(b)/float64(div), "KMGTPE"[exp])
 }
+
 
 // GetHumanReadableCpuRequest converts CPU request values to human-readable strings (millicores).
 func GetHumanReadableCpuRequest(cpusuggestedcpureq map[string]float64) map[string]string {

@@ -79,10 +79,10 @@ func Querytcs(clusterctx, query string, starttime string) (model.SampleValue, er
 	//}
 	if err != nil {
 		log.Debug().Msgf("the request params is: start %s,query %s", *request.Params.Start, *request.Params.Query)
-		return model.ZeroSample.Value, fmt.Errorf("An unknown error has returned: %s", err)
+		return model.ZeroSample.Value, fmt.Errorf("an unknown error has returned: %s", err)
 	}
 	if response == nil {
-		return model.ZeroSample.Value, fmt.Errorf("No response returned")
+		return model.ZeroSample.Value, fmt.Errorf("no response returned")
 	}
 	results := response.Response.Data.Result
 	if len(results) == 0 {

@@ -149,21 +149,21 @@ func processWorkloadMemory(v1api v1.API, clusterctx string, clientset *kubernete
 	return UnitMemoryResourceInfo{UnitResourceInfo: unitResourceInfo}, nil
 }
 
-func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx string, namespaces []string, resourcetype string) ([]NamespaceResourceInfo[T], []UnitResourceInfo[T], error) {
+func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx string, namespaces []string, resourcetype string) ([]UnitResourceInfo[T], error) {
 	ctx := context.Background()
 	v1api, err := GetPrometheusAPi(clusterctx)
 	if err != nil {
-		return nil, nil, err
+		return  nil, err
 	}
-	namespaceresourceinfolist := make([]NamespaceResourceInfo[T], 0)
+	//namespaceresourceinfolist := make([]NamespaceResourceInfo[T], 0)
 	unitresourceinfolist := make([]UnitResourceInfo[T], 0)
 	nseg, nsegctx := errgroup.WithContext(ctx)
 	nseg.SetLimit(concurrentlimit)
-	nsmu := &sync.Mutex{}
+	//nsmu := &sync.Mutex{}
 	for _, ns := range namespaces {
 		ns := ns
-		var namespaceresourceinfo NamespaceResourceInfo[T]
-		namespaceresourceinfo.NamespaceName = ns
+		//var namespaceresourceinfo NamespaceResourceInfo[T]
+		//namespaceresourceinfo.NamespaceName = ns
 		//unitresourcemap := make(map[string]UnitResourceInfo[T])
 		// define a sync.map for the unitresmap
 		unitresourcemap := make(map[string]UnitResourceInfo[T])
@@ -281,19 +281,19 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 				return true
 			})
 
-			namespaceresourceinfo.UnitResourceInfoLists = unitresourcemap
-			nsmu.Lock()
-			namespaceresourceinfolist = append(namespaceresourceinfolist, namespaceresourceinfo)
-			defer nsmu.Unlock()
+			//namespaceresourceinfo.UnitResourceInfoLists = unitresourcemap
+			//nsmu.Lock()
+			//namespaceresourceinfolist = append(namespaceresourceinfolist, namespaceresourceinfo)
+			//defer nsmu.Unlock()
 			return nil
 		})
 
 	}
 	err = nseg.Wait()
 	if err != nil {
-		return nil, nil, err
+		return  nil, err
 	}
-	return namespaceresourceinfolist, unitresourceinfolist, nil
+	return unitresourceinfolist, nil
 }
 
 func processWorkloadResource(v1api v1.API, clusterctx string, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string, resourcetype string) (interface{}, error) {
