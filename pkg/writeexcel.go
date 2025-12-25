@@ -76,11 +76,8 @@ func SaveExcel(f *excelize.File, index int, filename string) error {
 	return nil
 }
 
-func (nsres *ResourceByNameSpace[T]) WriteExcel() error {
-	f, index, err := PrepareExcel()
-	if err != nil {
-		return err
-	}
+func PrepareExcelHeader[T ResourceInfo](nsres *ResourceByNameSpace[T], f *excelize.File) error {
+	var err error
 	switch any(nsres.ResourceInfoList).(type) {
 	case []NamespaceResourceInfo[*ContainerCpuResourceInfo]:
 		err = WriteExcelHeaderForCpu(f)
@@ -95,14 +92,24 @@ func (nsres *ResourceByNameSpace[T]) WriteExcel() error {
 	default:
 		return fmt.Errorf("the resource type is not supported")
 	}
+	return nil
+}
 
+func (nsres *ResourceByNameSpace[T]) WriteExcel() error {
+	f, index, err := PrepareExcel()
+	if err != nil {
+		return err
+	}
+	err = PrepareExcelHeader(nsres, f)
+	if err != nil {
+		return err
+	}
 	rownumber := 2
 
 	for _, namespaceinfo := range nsres.ResourceInfoList {
 		// sort the namespaceinfo by the waste of the unit
 		podlist := make([]string, 0, len(namespaceinfo.UnitResourceInfoLists))
 		for podname := range namespaceinfo.UnitResourceInfoLists {
-
 			podlist = append(podlist, podname)
 		}
 		sort.SliceStable(podlist, func(i, j int) bool {
@@ -277,60 +284,29 @@ func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname st
 	suggestedresrequestmap := make(map[string]string)
 	suggestreslimitmap := make(map[string]string)
 	var unitwasted string
-
-	// Create a new map with the correct type
-	newPodCpuResourceInfoMap := make(map[string]PodResourceInfo[*ContainerCpuResourceInfo])
-	newPodMemResourceInfoMap := make(map[string]PodResourceInfo[*ContainerMemoryResourceInfo])
 	for podName, podResInfo := range unitres.PodResourceInfoLists {
 		switch any(podResInfo).(type) {
 		case PodResourceInfo[*ContainerCpuResourceInfo]:
-			suggestedresrequestmap = GetHumanReadableCpuRequest(GetSuggestedResourceRequest(unitres))
-
-			// Create a new ContainerInfoLists map with the correct type
-			newContainerInfoLists := make(map[string]*ContainerCpuResourceInfo)
-			for containerName, containerInfo := range podResInfo.ContainerInfoLists {
-				// Perform the type assertion
-				if cpuInfo, ok := any(containerInfo).(*ContainerCpuResourceInfo); ok {
-					newContainerInfoLists[containerName] = cpuInfo
-				} else {
-					return rownumber, fmt.Errorf("unexpected type: %T, expected *ContainerCpuResourceInfo", containerInfo)
-				}
+			cpuPodResInfo, ok := any(podResInfo).(PodResourceInfo[*ContainerCpuResourceInfo])
+			if !ok {
+				return rownumber, fmt.Errorf("unexpected type for pod resource info: %T, expected PodResourceInfo[*ContainerCpuResourceInfo]", podResInfo)
 			}
-			// Create a new PodResourceInfo with the correctly typed ContainerInfoLists
-			newPodCpuResourceInfoMap[podName] = PodResourceInfo[*ContainerCpuResourceInfo]{ContainerInfoLists: newContainerInfoLists}
-
-			// Create a new UnitResourceInfo with the correctly typed PodResourceInfoLists
-			unitRes := UnitCpuResourceInfo{UnitResourceInfo: UnitResourceInfo[*ContainerCpuResourceInfo]{PodResourceInfoLists: newPodCpuResourceInfoMap, ContainerMaxResourceUsage: unitres.ContainerMaxResourceUsage}}
-			unitwasted = fmt.Sprintf("%f", CalcuateWasteByUnit(unitres.PodResourceInfoLists))
-			suggestedlimitmapfloat64 := GetSuggestedCpuLimit(unitRes)
-			for containername, suggestedcpulimit := range suggestedlimitmapfloat64 {
-				suggestreslimitmap[containername] = fmt.Sprintf("%d", suggestedcpulimit)
+			var err error
+			suggestedresrequestmap, suggestreslimitmap, unitwasted, err = GenerateCpuWastedAndSuggestedValues(unitres, cpuPodResInfo, podName)
+			if err != nil {
+				return rownumber, err
 			}
 
 		case PodResourceInfo[*ContainerMemoryResourceInfo]:
-			unitwasted = ByteCountIEC(int64(CalcuateWasteByUnit(unitres.PodResourceInfoLists)))
-			//convert to human readable may cause loss of precision,so we need't convert for memory
-			// for containername, suggestedmemoryrequest := range GetSuggestedResourceRequest(unitres) {
-			// 	suggestedresrequestmap[containername] = fmt.Sprintf("%d", int64(suggestedmemoryrequest))
-			// }
-            // get memory request
-			suggestedresrequestmap = GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitres))
-    
-
-			suggestreslimitmap = suggestedresrequestmap
-			// Create a new ContainerInfoLists map with the correct type
-			newContainerInfoLists := make(map[string]*ContainerMemoryResourceInfo)
-			for containerName, containerInfo := range podResInfo.ContainerInfoLists {
-				// Perform the type assertion
-				if memInfo, ok := any(containerInfo).(*ContainerMemoryResourceInfo); ok {
-					newContainerInfoLists[containerName] = memInfo
-				} else {
-					return rownumber, fmt.Errorf("unexpected type: %T, expected *ContainerCpuResourceInfo", containerInfo)
-				}
+			MemoryPodResInfo, ok := any(podResInfo).(PodResourceInfo[*ContainerMemoryResourceInfo])
+			if !ok {
+				return rownumber, fmt.Errorf("unexpected type for pod resource info: %T, expected PodResourceInfo[*ContainerMemoryResourceInfo]", podResInfo)
 			}
-			// Create a new PodResourceInfo with the correctly typed ContainerInfoLists
-			newPodMemResourceInfoMap[podName] = PodResourceInfo[*ContainerMemoryResourceInfo]{ContainerInfoLists: newContainerInfoLists}
-
+			var err error
+			suggestedresrequestmap, suggestreslimitmap, unitwasted, err = GenerateMemoryWastedAndSuggestedValues(unitres, MemoryPodResInfo, podName)
+			if err != nil {
+				return rownumber, err
+			}
 		default:
 			return rownumber, fmt.Errorf("unsupported resource type: %T", podResInfo)
 		}
@@ -397,4 +373,55 @@ func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname st
 	}
 	return rownumber, nil
 
+}
+
+func GenerateCpuWastedAndSuggestedValues[T ResourceInfo](unitres UnitResourceInfo[T], podResInfo PodResourceInfo[*ContainerCpuResourceInfo], podname string) (map[string]string, map[string]string, string, error) {
+	suggestedresrequestmap := GetHumanReadableCpuRequest(GetSuggestedResourceRequest(unitres))
+	suggestreslimitmap := make(map[string]string)
+	newPodCpuResourceInfoMap := make(map[string]PodResourceInfo[*ContainerCpuResourceInfo])
+	var unitwasted string
+
+	// Create a new ContainerInfoLists map with the correct type
+	newContainerInfoLists := make(map[string]*ContainerCpuResourceInfo)
+	for containerName, containerInfo := range podResInfo.ContainerInfoLists {
+		// Perform the type assertion
+		if cpuInfo, ok := any(containerInfo).(*ContainerCpuResourceInfo); ok {
+			newContainerInfoLists[containerName] = cpuInfo
+		} else {
+			return suggestedresrequestmap, nil, "", fmt.Errorf("unexpected type: %T, expected *ContainerCpuResourceInfo", containerInfo)
+		}
+	}
+	// Create a new PodResourceInfo with the correctly typed ContainerInfoLists
+	newPodCpuResourceInfoMap[podname] = PodResourceInfo[*ContainerCpuResourceInfo]{ContainerInfoLists: newContainerInfoLists}
+
+	// Create a new UnitResourceInfo with the correctly typed PodResourceInfoLists
+	unitRes := UnitCpuResourceInfo{UnitResourceInfo: UnitResourceInfo[*ContainerCpuResourceInfo]{PodResourceInfoLists: newPodCpuResourceInfoMap, ContainerMaxResourceUsage: unitres.ContainerMaxResourceUsage}}
+	unitwasted = fmt.Sprintf("%f", CalcuateWasteByUnit(unitres.PodResourceInfoLists))
+	suggestedlimitmapfloat64 := GetSuggestedCpuLimit(unitRes)
+	for containername, suggestedcpulimit := range suggestedlimitmapfloat64 {
+		suggestreslimitmap[containername] = fmt.Sprintf("%d", suggestedcpulimit)
+	}
+
+	return suggestedresrequestmap, suggestreslimitmap, unitwasted, nil
+
+}
+
+func GenerateMemoryWastedAndSuggestedValues[T ResourceInfo](unitres UnitResourceInfo[T], podResInfo PodResourceInfo[*ContainerMemoryResourceInfo], podname string) (map[string]string, map[string]string, string, error) {
+	suggestedresrequestmap := GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitres))
+
+	unitwasted := ByteCountIEC(int64(CalcuateWasteByUnit(unitres.PodResourceInfoLists)))
+	suggestedresrequestmap = GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitres))
+
+	suggestreslimitmap := suggestedresrequestmap
+	// Create a new ContainerInfoLists map with the correct type
+	newContainerInfoLists := make(map[string]*ContainerMemoryResourceInfo)
+	for containerName, containerInfo := range podResInfo.ContainerInfoLists {
+		// Perform the type assertion
+		if memInfo, ok := any(containerInfo).(*ContainerMemoryResourceInfo); ok {
+			newContainerInfoLists[containerName] = memInfo
+		} else {
+			return suggestedresrequestmap, nil, "", fmt.Errorf("unexpected type: %T, expected *ContainerMemoryResourceInfo", containerInfo)
+		}
+	}
+	return suggestedresrequestmap, suggestreslimitmap, unitwasted, nil
 }

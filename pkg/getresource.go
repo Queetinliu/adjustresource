@@ -15,7 +15,6 @@ import (
 	"golang.org/x/sync/errgroup"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	"k8s.io/client-go/kubernetes"
 )
 
 const concurrentlimit = 5
@@ -212,8 +211,8 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(clusterctx string, po
 
 }
 
-func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clientset *kubernetes.Clientset, clusterctx string, ctx context.Context, pods *corev1.PodList, namespace string, newQuery func() Q) (map[string]PodResourceInfo[T], error) {
-	eg, egCtx := errgroup.WithContext(ctx)
+func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](wlparams ProcessWorkloadParams, pods *corev1.PodList, newQuery func() Q) (map[string]PodResourceInfo[T], error) {
+	eg, egCtx := errgroup.WithContext(wlparams.Ctx)
 	eg.SetLimit(concurrentlimit)
 
 	podResourceInfoMap := make(map[string]PodResourceInfo[T])
@@ -221,11 +220,11 @@ func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clien
 
 	for _, pod := range pods.Items {
 		eg.Go(func() error {
-			runningDays := GetRunningDays(clusterctx, pod)
-			log.Debug().Msgf("in namespace %s pod %s running days is %d", namespace, pod.Name, runningDays)
+			runningDays := GetRunningDays(wlparams.ClusterCtx, pod)
+			log.Debug().Msgf("in namespace %s pod %s running days is %d", wlparams.Namespace, pod.Name, runningDays)
 
 			query := newQuery()
-			resourceinfo, err := query.GetPodResourceInfo(clusterctx, pod, namespace, v1api, egCtx, runningDays)
+			resourceinfo, err := query.GetPodResourceInfo(wlparams.ClusterCtx, pod, wlparams.Namespace, wlparams.PrometheusApi, egCtx, runningDays)
 			if err != nil {
 				return err
 			}

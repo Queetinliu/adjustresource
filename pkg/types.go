@@ -2,15 +2,22 @@ package pkg
 
 import (
 	"context"
+
 	"github.com/prometheus/client_golang/api/prometheus/v1"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/client-go/kubernetes"
 )
 
 type WorkLoad struct {
 	Type      string
 	Name      string
 	Namespace string
+}
+
+type WorkLoadList interface {
+	appsv1.DeploymentList | appsv1.StatefulSetList | appsv1.DaemonSetList
 }
 
 // ResourceInfo represents the resource information for a container.
@@ -140,4 +147,13 @@ type MemoryByUnit struct {
 
 type WriteExceler[T ResourceInfo] interface {
 	WriteExcel() error
+}
+
+type ProcessWorkloadParams struct {
+	PrometheusApi v1.API
+	ClusterCtx    string
+	Clientset     *kubernetes.Clientset
+	Ctx           context.Context
+	WorkLoad      interface{}
+	Namespace     string
 }

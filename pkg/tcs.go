@@ -40,22 +40,14 @@ func init() {
 }
 
 func Querytcs(clusterctx, query string, starttime string) (model.SampleValue, error) {
-	credential := common.NewCredential(secretid, secretkey)
-	cpf := profile.NewClientProfile()
-	cpf.HttpProfile.Endpoint = clusterctxprometheusmap[clusterctx]
-	client, _ := infrastore.NewClient(credential, "wuhan", cpf)
-	request := infrastore.NewProxyAllDataSourceRequestByNameRequest()
-	request.AdditionalPath = common.StringPtr("query_range")
-	request.Method = common.StringPtr("GET")
-	request.Name = common.StringPtr("Metrics")
-	request.Params = &infrastore.DataQueryParams{
-		Step:  common.StringPtr("300s"),
-		Start: common.StringPtr(starttime),
-		End:   common.StringPtr(starttime),
-		Query: common.StringPtr(query)}
+	client, err := NewTcsClient(clusterctx)
+	if err != nil {
+		return model.ZeroSample.Value, err
+	}
+	request := GenerateRequest(query, starttime)
 	var response *infrastore.CompleteResponse
 	var requesterr error
-	err := retry.Do(
+	err = retry.Do(
 		func() error {
 			response, requesterr = client.ProxyAllDataSourceRequestByName(request)
 			retry.RetryIf(func(err error) bool {
@@ -109,5 +101,26 @@ func Querytcs(clusterctx, query string, starttime string) (model.SampleValue, er
 
 }
 
-type TcsResponse struct {
+func NewTcsClient(clusterctx string) (*infrastore.Client, error) {
+	credential := common.NewCredential(secretid, secretkey)
+	cpf := profile.NewClientProfile()
+	cpf.HttpProfile.Endpoint = clusterctxprometheusmap[clusterctx]
+	client, err := infrastore.NewClient(credential, "wuhan", cpf)
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
+}
+
+func GenerateRequest(query, starttime string) *infrastore.ProxyAllDataSourceRequestByNameRequest {
+	request := infrastore.NewProxyAllDataSourceRequestByNameRequest()
+	request.AdditionalPath = common.StringPtr("query_range")
+	request.Method = common.StringPtr("GET")
+	request.Name = common.StringPtr("Metrics")
+	request.Params = &infrastore.DataQueryParams{
+		Step:  common.StringPtr("300s"),
+		Start: common.StringPtr(starttime),
+		End:   common.StringPtr(starttime),
+		Query: common.StringPtr(query)}
+	return request
 }

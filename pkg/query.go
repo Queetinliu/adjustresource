@@ -13,6 +13,7 @@ import (
 	k8sv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	apimachinery_labels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -39,11 +40,11 @@ func GetPrometheusAPi(clusterctx string) (v1.API, error) {
 
 }
 
-func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clusterctx string, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string, newQuery func() Q) (UnitResourceInfo[T], error) {
+func processWorkload[T ResourceInfo, Q ResourceQuery[T]](wlparams ProcessWorkloadParams, newQuery func() Q) (UnitResourceInfo[T], error) {
 	unitresourceinfo := UnitResourceInfo[T]{}
 	var labels map[string]string
 	var name string
-	switch w := workload.(type) {
+	switch w := wlparams.WorkLoad.(type) {
 	case k8sv1.Deployment:
 		labels = w.Spec.Selector.MatchLabels
 		name = w.Name
@@ -54,56 +55,18 @@ func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clusterct
 		labels = w.Spec.Selector.MatchLabels
 		name = w.Name
 	default:
-		return unitresourceinfo, fmt.Errorf("unsupported workload type: %T", workload)
+		return unitresourceinfo, fmt.Errorf("unsupported workload type: %T", wlparams.WorkLoad)
 	}
 	unitresourceinfo.WorkLoad.Name = name
-	unitresourceinfo.WorkLoad.Type = fmt.Sprintf("%T", workload)
-	unitresourceinfo.WorkLoad.Namespace = ns
-	var realpodlist corev1.PodList
-	var allpods []corev1.Pod
-
-	labelpodmap := make(map[string][]string)
-	for key, value := range labels {
-		labelselector := fmt.Sprintf("%s=%s", key, value)
-		pods, err := clientset.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: labelselector})
-		if err != nil {
-			return unitresourceinfo, err
-		}
-		var runningpods []string
-		for _, pod := range pods.Items {
-			if pod.Status.Phase == corev1.PodRunning {
-				found := false
-				for _, p := range allpods {
-					if pod.Name == p.Name {
-						found = true
-					}
-				}
-				if !found {
-					allpods = append(allpods, pod)
-				}
-				runningpods = append(runningpods, pod.Name)
-			}
-		}
-		labelpodmap[labelselector] = runningpods
-		//podlist.Items = append(podlist.Items, runningpods...)
-	}
-	podlists := make([][]string, len(labelpodmap))
-	i := 0
-	for _, podlist := range labelpodmap {
-		podlists[i] = podlist
-		i++
-	}
-	results := Intersection(podlists...)
-	for _, result := range results {
-		for _, p := range allpods {
-			if p.Name == result {
-				realpodlist.Items = append(realpodlist.Items, p)
-			}
-		}
+	unitresourceinfo.WorkLoad.Type = fmt.Sprintf("%T", wlparams.WorkLoad)
+	unitresourceinfo.WorkLoad.Namespace = wlparams.Namespace
+	realpodlist, err := getrealpodlist[T, Q](labels, wlparams.Clientset, wlparams.Ctx, wlparams.Namespace)
+	if err != nil {
+		return unitresourceinfo, err
 	}
 
-	log.Debug().Msgf("in namespace %s for %s the pod number is %d", ns, name, len(realpodlist.Items))
-	podResourceInfoMap, err := GetPodsResourceInfo(v1api, clientset, clusterctx, ctx, &realpodlist, ns, newQuery)
+	log.Debug().Msgf("in namespace %s for %s the pod number is %d", wlparams.Namespace, name, len(realpodlist.Items))
+	podResourceInfoMap, err := GetPodsResourceInfo(wlparams, &realpodlist, newQuery)
 	if err != nil {
 		return unitresourceinfo, err
 	}
@@ -113,36 +76,35 @@ func processWorkload[T ResourceInfo, Q ResourceQuery[T]](v1api v1.API, clusterct
 	return unitresourceinfo, err
 }
 
-// from https://www.yellowduck.be/posts/intersecting-multiple-slices
-func Intersection[T comparable](slices ...[]T) []T {
-	counts := map[T]int{}
-	result := []T{}
+func getrealpodlist[T ResourceInfo, Q ResourceQuery[T]](labels map[string]string, clientset *kubernetes.Clientset, ctx context.Context, ns string) (corev1.PodList, error) {
+	// By creating a single selector from all labels, we can query K8s once.
+	// This is more efficient than querying for each label and finding the intersection.
+	selector := apimachinery_labels.SelectorFromSet(labels)
+	pods, err := clientset.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: selector.String()})
+	if err != nil {
+		return corev1.PodList{}, err
+	}
 
-	for _, slice := range slices {
-		for _, val := range slice {
-			counts[val]++
+	var realpodlist corev1.PodList
+	for _, pod := range pods.Items {
+		if pod.Status.Phase == corev1.PodRunning {
+			realpodlist.Items = append(realpodlist.Items, pod)
 		}
 	}
 
-	for val, count := range counts {
-		if count == len(slices) {
-			result = append(result, val)
-		}
-	}
-
-	return result
+	return realpodlist, nil
 }
 
-func processWorkloadCpu(v1api v1.API, clusterctx string, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string) (UnitCpuResourceInfo, error) {
-	unitResourceInfo, err := processWorkload(v1api, clusterctx, clientset, ctx, workload, ns, func() ResourceQuery[*ContainerCpuResourceInfo] { return PodCpuQueryNew() })
+func processWorkloadCpu(wlparams ProcessWorkloadParams) (UnitCpuResourceInfo, error) {
+	unitResourceInfo, err := processWorkload(wlparams, func() ResourceQuery[*ContainerCpuResourceInfo] { return PodCpuQueryNew() })
 	if err != nil {
 		return UnitCpuResourceInfo{}, err
 	}
 	return UnitCpuResourceInfo{UnitResourceInfo: unitResourceInfo}, nil
 }
 
-func processWorkloadMemory(v1api v1.API, clusterctx string, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string) (UnitMemoryResourceInfo, error) {
-	unitResourceInfo, err := processWorkload(v1api, clusterctx, clientset, ctx, workload, ns, func() ResourceQuery[*ContainerMemoryResourceInfo] { return PodMemoryQueryNew() })
+func processWorkloadMemory(wlparams ProcessWorkloadParams) (UnitMemoryResourceInfo, error) {
+	unitResourceInfo, err := processWorkload(wlparams, func() ResourceQuery[*ContainerMemoryResourceInfo] { return PodMemoryQueryNew() })
 	if err != nil {
 		return UnitMemoryResourceInfo{}, err
 	}
@@ -153,18 +115,14 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 	ctx := context.Background()
 	v1api, err := GetPrometheusAPi(clusterctx)
 	if err != nil {
-		return  nil, err
+		return nil, err
 	}
-	//namespaceresourceinfolist := make([]NamespaceResourceInfo[T], 0)
 	unitresourceinfolist := make([]UnitResourceInfo[T], 0)
 	nseg, nsegctx := errgroup.WithContext(ctx)
 	nseg.SetLimit(concurrentlimit)
 	//nsmu := &sync.Mutex{}
 	for _, ns := range namespaces {
 		ns := ns
-		//var namespaceresourceinfo NamespaceResourceInfo[T]
-		//namespaceresourceinfo.NamespaceName = ns
-		//unitresourcemap := make(map[string]UnitResourceInfo[T])
 		// define a sync.map for the unitresmap
 		unitresourcemap := make(map[string]UnitResourceInfo[T])
 		var syncunitresmap sync.Map
@@ -174,132 +132,115 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 				return nil
 			}
 
-			// Process Deployments and StatefulSets
+			processdeploymentwdparams := ProcessWorkloadParams{
+				PrometheusApi: v1api,
+				ClusterCtx:    clusterctx,
+				Clientset:     clientset,
+				Ctx:           nsegctx,
+				Namespace:     ns,
+			}
+
 			deployments, err := clientset.AppsV1().Deployments(ns).List(nsegctx, metav1.ListOptions{})
 			if err != nil {
 				return err
 			}
-			deployeg, deployegctx := errgroup.WithContext(nsegctx)
-			deployeg.SetLimit(concurrentlimit)
-			deploymu := &sync.Mutex{}
-			for _, item := range deployments.Items {
-				item := item
-				deployeg.Go(func() error {
-					unitresourceinfo, err := processWorkloadResource(v1api, clusterctx, clientset, deployegctx, item, ns, resourcetype)
-					if err != nil {
-						return err
-					}
-					typedUnitResourceInfo, ok := unitresourceinfo.(UnitResourceInfo[T])
-					if !ok {
-						return fmt.Errorf("unexpected type for unit resource info: %T,expected %T", unitresourceinfo, *new(UnitResourceInfo[T]))
-
-					}
-					syncunitresmap.Store(fmt.Sprintf("%s-%s", ns, item.Name), typedUnitResourceInfo)
-					deploymu.Lock()
-					unitresourceinfolist = append(unitresourceinfolist, typedUnitResourceInfo)
-					defer deploymu.Unlock()
-					return nil
-				})
-			}
-			err = deployeg.Wait()
+			err = processresouce(nsegctx, *deployments, unitresourceinfolist, unitresourcemap, &syncunitresmap, resourcetype, processdeploymentwdparams)
 			if err != nil {
 				return err
 			}
-			syncunitresmap.Range(func(key, value interface{}) bool {
-				unitresourcemap[key.(string)] = value.(UnitResourceInfo[T])
-				return true
-			})
-
 			statefulsets, err := clientset.AppsV1().StatefulSets(ns).List(nsegctx, metav1.ListOptions{})
 			if err != nil {
 				return err
 			}
-			statefulseteg, statefulsetegctx := errgroup.WithContext(nsegctx)
-			statefulseteg.SetLimit(concurrentlimit)
-			statefulsetmu := &sync.Mutex{}
-
-			for _, item := range statefulsets.Items {
-				item := item
-				statefulseteg.Go(func() error {
-					unitresourceinfo, err := processWorkloadResource(v1api, clusterctx, clientset, statefulsetegctx, item, ns, resourcetype)
-					if err != nil {
-						return err
-					}
-
-					typedUnitResourceInfo, ok := unitresourceinfo.(UnitResourceInfo[T])
-					if !ok {
-						return fmt.Errorf("unexpected type for unit resource info: %T", unitresourceinfo)
-					}
-					statefulsetmu.Lock()
-					unitresourceinfolist = append(unitresourceinfolist, typedUnitResourceInfo)
-					defer statefulsetmu.Unlock()
-					syncunitresmap.LoadOrStore(fmt.Sprintf("%s-%s", ns, item.Name), unitresourceinfo)
-					return nil
-				})
-			}
-			err = statefulseteg.Wait()
+			err = processresouce(nsegctx, *statefulsets, unitresourceinfolist, unitresourcemap, &syncunitresmap, resourcetype, processdeploymentwdparams)
 			if err != nil {
 				return err
 			}
-			syncunitresmap.Range(func(key, value interface{}) bool {
-				unitresourcemap[key.(string)] = value.(UnitResourceInfo[T])
-				return true
-			})
 
 			daemonsets, err := clientset.AppsV1().DaemonSets(ns).List(nsegctx, metav1.ListOptions{})
 			if err != nil {
 				return err
 			}
-			daemonseteg, daemonsetegctx := errgroup.WithContext(nsegctx)
-			daemonseteg.SetLimit(concurrentlimit)
-			daemonsetmu := &sync.Mutex{}
-			for _, item := range daemonsets.Items {
-				item := item
-				daemonseteg.Go(func() error {
-					unitresourceinfo, err := processWorkloadResource(v1api, clusterctx, clientset, daemonsetegctx, item, ns, resourcetype)
-					if err != nil {
-						return err
-					}
-					typedUnitResourceInfo, ok := unitresourceinfo.(UnitResourceInfo[T])
-					if !ok {
-						return fmt.Errorf("unexpected type for unit resource info: %T", unitresourceinfo)
-					}
-					daemonsetmu.Lock()
-					unitresourceinfolist = append(unitresourceinfolist, typedUnitResourceInfo)
-					defer daemonsetmu.Unlock()
-					syncunitresmap.LoadOrStore(fmt.Sprintf("%s-%s", ns, item.Name), typedUnitResourceInfo)
-					return nil
-				})
-
-			}
-			err = daemonseteg.Wait()
-			if err != nil {
-				return err
-			}
-			syncunitresmap.Range(func(key, value interface{}) bool {
-				unitresourcemap[key.(string)] = value.(UnitResourceInfo[T])
-				return true
-			})
-
-			//namespaceresourceinfo.UnitResourceInfoLists = unitresourcemap
-			//nsmu.Lock()
-			//namespaceresourceinfolist = append(namespaceresourceinfolist, namespaceresourceinfo)
-			//defer nsmu.Unlock()
-			return nil
+			err = processresouce(nsegctx, *daemonsets, unitresourceinfolist, unitresourcemap, &syncunitresmap, resourcetype, processdeploymentwdparams)
+			return err
 		})
-
 	}
 	err = nseg.Wait()
 	if err != nil {
-		return  nil, err
+		return nil, err
 	}
 	return unitresourceinfolist, nil
 }
 
-func processWorkloadResource(v1api v1.API, clusterctx string, clientset *kubernetes.Clientset, ctx context.Context, workload interface{}, ns string, resourcetype string) (interface{}, error) {
+func processresouce[T ResourceInfo, WL any](nsegctx context.Context, wl WL, unitresourceinfolist []UnitResourceInfo[T], unitresourcemap map[string]UnitResourceInfo[T], syncunitresmap *sync.Map, resourcetype string, wd ProcessWorkloadParams) error {
+	eg, egctx := errgroup.WithContext(nsegctx)
+	eg.SetLimit(concurrentlimit)
+	prmu := &sync.Mutex{}
+
+	var items []interface{}
+	switch v := any(wl).(type) {
+	case k8sv1.DeploymentList:
+		for i := range v.Items {
+			items = append(items, v.Items[i])
+		}
+	case k8sv1.StatefulSetList:
+		for i := range v.Items {
+			items = append(items, v.Items[i])
+		}
+	case k8sv1.DaemonSetList:
+		for i := range v.Items {
+			items = append(items, v.Items[i])
+		}
+	default:
+		return fmt.Errorf("unsupported workload list type: %T", v)
+	}
+
+	for _, item := range items {
+		item := item
+		eg.Go(func() error {
+			unitresourceinfo, err := processWorkloadResource(ProcessWorkloadParams{
+				PrometheusApi: wd.PrometheusApi,
+				ClusterCtx:    wd.ClusterCtx,
+				Clientset:     wd.Clientset,
+				Ctx:           egctx,
+				WorkLoad:      item,
+				Namespace:     wd.Namespace,
+			}, resourcetype)
+			if err != nil {
+				return err
+			}
+
+			typedUnitResourceInfo, ok := unitresourceinfo.(UnitResourceInfo[T])
+			if !ok {
+				return fmt.Errorf("unexpected type for unit resource info: %T", unitresourceinfo)
+			}
+			prmu.Lock()
+			unitresourceinfolist = append(unitresourceinfolist, typedUnitResourceInfo)
+			defer prmu.Unlock()
+			// To get name, we need to assert to metav1.Object
+			obj, ok := item.(metav1.Object)
+			if !ok {
+				return fmt.Errorf("item is not a metav1.Object")
+			}
+			syncunitresmap.LoadOrStore(fmt.Sprintf("%s-%s", wd.Namespace, obj.GetName()), unitresourceinfo)
+			return nil
+		})
+	}
+	err := eg.Wait()
+	if err != nil {
+		return err
+	}
+	syncunitresmap.Range(func(key, value interface{}) bool {
+		unitresourcemap[key.(string)] = value.(UnitResourceInfo[T])
+		return true
+	})
+	return nil
+}
+
+func processWorkloadResource(wkparams ProcessWorkloadParams, resourcetype string) (interface{}, error) {
 	switch resourcetype {
 	case "cpu":
-		cpuResourceInfo, err := processWorkloadCpu(v1api, clusterctx, clientset, ctx, workload, ns)
+		cpuResourceInfo, err := processWorkloadCpu(wkparams)
 		if err != nil {
 			return nil, err
 		}
@@ -311,7 +252,7 @@ func processWorkloadResource(v1api v1.API, clusterctx string, clientset *kuberne
 		}
 		return unitResourceInfo, nil
 	case "memory":
-		memoryResourceInfo, err := processWorkloadMemory(v1api, clusterctx, clientset, ctx, workload, ns)
+		memoryResourceInfo, err := processWorkloadMemory(wkparams)
 		if err != nil {
 			return nil, err
 		}
