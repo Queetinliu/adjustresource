@@ -45,13 +45,13 @@ func processWorkload[T ResourceInfo, Q ResourceQuery[T]](wlparams ProcessWorkloa
 	var labels map[string]string
 	var name string
 	switch w := wlparams.WorkLoad.(type) {
-	case k8sv1.Deployment:
+	case *k8sv1.Deployment:
 		labels = w.Spec.Selector.MatchLabels
 		name = w.Name
-	case k8sv1.StatefulSet:
+	case *k8sv1.StatefulSet:
 		labels = w.Spec.Selector.MatchLabels
 		name = w.Name
-	case k8sv1.DaemonSet:
+	case *k8sv1.DaemonSet:
 		labels = w.Spec.Selector.MatchLabels
 		name = w.Name
 	default:
@@ -144,7 +144,7 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 			if err != nil {
 				return err
 			}
-			err = processresouce(nsegctx, *deployments, unitresourceinfolist, unitresourcemap, &syncunitresmap, resourcetype, processdeploymentwdparams)
+			err = processresouce(nsegctx, *deployments, &unitresourceinfolist, unitresourcemap, &syncunitresmap, resourcetype, processdeploymentwdparams)
 			if err != nil {
 				return err
 			}
@@ -152,7 +152,7 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 			if err != nil {
 				return err
 			}
-			err = processresouce(nsegctx, *statefulsets, unitresourceinfolist, unitresourcemap, &syncunitresmap, resourcetype, processdeploymentwdparams)
+			err = processresouce(nsegctx, *statefulsets, &unitresourceinfolist, unitresourcemap, &syncunitresmap, resourcetype, processdeploymentwdparams)
 			if err != nil {
 				return err
 			}
@@ -161,7 +161,7 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 			if err != nil {
 				return err
 			}
-			err = processresouce(nsegctx, *daemonsets, unitresourceinfolist, unitresourcemap, &syncunitresmap, resourcetype, processdeploymentwdparams)
+			err = processresouce(nsegctx, *daemonsets, &unitresourceinfolist, unitresourcemap, &syncunitresmap, resourcetype, processdeploymentwdparams)
 			return err
 		})
 	}
@@ -172,7 +172,7 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 	return unitresourceinfolist, nil
 }
 
-func processresouce[T ResourceInfo, WL any](nsegctx context.Context, wl WL, unitresourceinfolist []UnitResourceInfo[T], unitresourcemap map[string]UnitResourceInfo[T], syncunitresmap *sync.Map, resourcetype string, wd ProcessWorkloadParams) error {
+func processresouce[T ResourceInfo, WL any](nsegctx context.Context, wl WL, unitresourceinfolist *[]UnitResourceInfo[T], unitresourcemap map[string]UnitResourceInfo[T], syncunitresmap *sync.Map, resourcetype string, wd ProcessWorkloadParams) error {
 	eg, egctx := errgroup.WithContext(nsegctx)
 	eg.SetLimit(concurrentlimit)
 	prmu := &sync.Mutex{}
@@ -181,15 +181,15 @@ func processresouce[T ResourceInfo, WL any](nsegctx context.Context, wl WL, unit
 	switch v := any(wl).(type) {
 	case k8sv1.DeploymentList:
 		for i := range v.Items {
-			items = append(items, v.Items[i])
+			items = append(items, &v.Items[i])
 		}
 	case k8sv1.StatefulSetList:
 		for i := range v.Items {
-			items = append(items, v.Items[i])
+			items = append(items, &v.Items[i])
 		}
 	case k8sv1.DaemonSetList:
 		for i := range v.Items {
-			items = append(items, v.Items[i])
+			items = append(items, &v.Items[i])
 		}
 	default:
 		return fmt.Errorf("unsupported workload list type: %T", v)
@@ -215,7 +215,7 @@ func processresouce[T ResourceInfo, WL any](nsegctx context.Context, wl WL, unit
 				return fmt.Errorf("unexpected type for unit resource info: %T", unitresourceinfo)
 			}
 			prmu.Lock()
-			unitresourceinfolist = append(unitresourceinfolist, typedUnitResourceInfo)
+			*unitresourceinfolist = append(*unitresourceinfolist, typedUnitResourceInfo)
 			defer prmu.Unlock()
 			// To get name, we need to assert to metav1.Object
 			obj, ok := item.(metav1.Object)
