@@ -19,7 +19,7 @@ const (
 	//dce4dr_prometheus_url   = "http://30.2.67.244:30072"
 	tcs_prometheus_url = "infrastore.yunapi3.tcs.tcstest.z-bank.com"
 
-	WasteUnitTopN = 9
+	//WasteUnitTopN = 9
 )
 
 var clusterctxprometheusmap = make(map[string]string)
@@ -41,6 +41,7 @@ func QueryAndWrite() error {
 
 	clusterctx := flag.String("c", "dce4-prod", "specific the cluster name,can only be one of dce4-vm,dce4-qc,dce4-prod,dce4-dr")
 	reporttype := flag.String("t", "cpu", "specific the type of resource to report,can only be cpu or memory")
+	wastetopn := flag.Int("n", 9, "specific the top N waste resource to report")
 
 	//如果Kubeconfig放在别处定义，会出现flag.Parse()出现在参数定义之前，会出现各种问题。
 	var kubeconfig *string
@@ -61,12 +62,12 @@ func QueryAndWrite() error {
 	}
 	switch *reporttype {
 	case "cpu":
-		err = GetResourceWaste[*ContainerCpuResourceInfo](clientset, clusterctx, namespaces, "cpu")
+		err = GetResourceWaste[*ContainerCpuResourceInfo](clientset, clusterctx, namespaces, "cpu", *wastetopn)
 		if err != nil {
 			return err
 		}
 	case "memory":
-		err = GetResourceWaste[*ContainerMemoryResourceInfo](clientset, clusterctx, namespaces, "memory")
+		err = GetResourceWaste[*ContainerMemoryResourceInfo](clientset, clusterctx, namespaces, "memory", *wastetopn)
 		if err != nil {
 			return err
 		}
@@ -77,7 +78,7 @@ func QueryAndWrite() error {
 
 }
 
-func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx *string, namespaces []string, resourcetype string) error {
+func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx *string, namespaces []string, resourcetype string, wastetopn int) error {
 	wasteresinfounitlists, err := QueryResouce[T](clientset, *clusterctx, namespaces, resourcetype)
 	if err != nil {
 		return err
@@ -90,7 +91,7 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 	case "cpu":
 
 		byunitfilename := fmt.Sprintf("%s-%s-%s-byunit.xlsx", *clusterctx, currcenttime, resourcetype)
-		cpubyunit := GetWasteCpuByUnit(wasteresinfounitlists, byunitfilename)
+		cpubyunit := GetWasteCpuByUnit(wasteresinfounitlists, byunitfilename, wastetopn)
 		err = cpubyunit.WriteExcel()
 		if err != nil {
 			return fmt.Errorf("error writing CPU by unit Excel: %w", err)
@@ -100,7 +101,7 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 	case "memory":
 
 		byunitfilename := fmt.Sprintf("%s-%s-%s-byunit.xlsx", *clusterctx, currcenttime, resourcetype)
-		memorybyunit := GetWasteMemoryByUnit(wasteresinfounitlists, byunitfilename)
+		memorybyunit := GetWasteMemoryByUnit(wasteresinfounitlists, byunitfilename, wastetopn)
 		err = memorybyunit.WriteExcel()
 		if err != nil {
 			return err
@@ -111,7 +112,7 @@ func GetResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterct
 	}
 }
 
-func GetWasteCpuByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], byunitfilename string) CpuByUnit {
+func GetWasteCpuByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], byunitfilename string, wastetopn int) CpuByUnit {
 	wastecpuinfounitlistsTyped := make([]UnitResourceInfo[*ContainerCpuResourceInfo], len(wasteresinfounitlists))
 	for i, wasteunitresinfo := range wasteresinfounitlists {
 		wasteunitcpuinfo := &UnitResourceInfo[*ContainerCpuResourceInfo]{
@@ -150,13 +151,13 @@ func GetWasteCpuByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[
 	cpubyunit := &CpuByUnit{
 		ResourceByUnit: ResourceByUnit[*ContainerCpuResourceInfo]{ // Use ResourceByUnit directly
 			Filename:         byunitfilename,
-			ResourceInfoList: wastecpuinfounitlistsTyped[:WasteUnitTopN],
+			ResourceInfoList: wastecpuinfounitlistsTyped[:wastetopn],
 		},
 	}
 	return *cpubyunit
 }
 
-func GetWasteMemoryByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], byunitfilename string) MemoryByUnit {
+func GetWasteMemoryByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], byunitfilename string, wastetopn int) MemoryByUnit {
 	wastememoryinfounitlistsTyped := make([]UnitResourceInfo[*ContainerMemoryResourceInfo], len(wasteresinfounitlists))
 	for i, wasteunitresinfo := range wasteresinfounitlists {
 		wasteunitmemoryinfo := &UnitResourceInfo[*ContainerMemoryResourceInfo]{
@@ -197,7 +198,7 @@ func GetWasteMemoryByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceIn
 	memorybyunit := &MemoryByUnit{
 		ResourceByUnit: ResourceByUnit[*ContainerMemoryResourceInfo]{
 			Filename:         byunitfilename,
-			ResourceInfoList: wastememoryinfounitlistsTyped[:WasteUnitTopN], // Use the entire list or adjust as needed
+			ResourceInfoList: wastememoryinfounitlistsTyped[:wastetopn], // Use the entire list or adjust as needed
 		},
 	}
 	return *memorybyunit

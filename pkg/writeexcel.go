@@ -407,10 +407,10 @@ func GenerateCpuWastedAndSuggestedValues[T ResourceInfo](unitres UnitResourceInf
 }
 
 func GenerateMemoryWastedAndSuggestedValues[T ResourceInfo](unitres UnitResourceInfo[T], podResInfo PodResourceInfo[*ContainerMemoryResourceInfo], podname string) (map[string]string, map[string]string, string, error) {
-	suggestedresrequestmap := GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitres))
+	//suggestedresrequestmap := GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitres))
 
 	unitwasted := ByteCountIEC(int64(CalcuateWasteByUnit(unitres.PodResourceInfoLists)))
-	suggestedresrequestmap = GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitres))
+	suggestedresrequestmap := GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitres))
 
 	suggestreslimitmap := suggestedresrequestmap
 	// Create a new ContainerInfoLists map with the correct type
