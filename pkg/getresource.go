@@ -19,6 +19,9 @@ import (
 
 const concurrentlimit = 5
 
+const DCE4MetricsKeepingDays = 15
+const TCSMetricsKeepingDays = 30
+
 // 这里使用指针，否则podmemoryinfo会被复制，导致数据不对
 func (containermeminfo *ContainerMemoryResourceInfo) GetRequest() resource.Quantity {
 	return containermeminfo.Request
@@ -252,23 +255,49 @@ func GetRunningDays(clusterctx string, pod corev1.Pod) int {
 	if pod.Status.StartTime != nil {
 		startTime = pod.Status.StartTime.Time
 		daysRunning = int(currentTime.Sub(startTime).Hours() / 24)
-		if daysRunning < 1 {
-			daysRunning = 1
-		}
-		if daysRunning > 15 {
-			if strings.Contains(clusterctx, "tcs") {
-				daysRunning = 7
-			} else {
-				daysRunning = 15
-			}
-
-		}
-	} else {
+    switch {
+	case daysRunning <= 1:
+		daysRunning = 1
+	// case daysRunning <= 15:
+	// 	daysRunning = daysRunning
+	case daysRunning < 30:
+		if strings.Contains(clusterctx, "dce") {
+			daysRunning = DCE4MetricsKeepingDays
+	}
+	case daysRunning >= 30:
 		if strings.Contains(clusterctx, "tcs") {
-			daysRunning = 7
+			daysRunning = TCSMetricsKeepingDays
 		} else {
-			daysRunning = 15
+			daysRunning = DCE4MetricsKeepingDays
 		}
+	}
+
+
+
+
+
+		// if daysRunning < 1 {
+		// 	daysRunning = 1
+		// }
+        
+
+
+		// if daysRunning > 15 {
+		// 	if strings.Contains(clusterctx, "tcs") {
+		// 		daysRunning = TCSMetricsKeepingDays
+		// 	} else {
+		// 		daysRunning = DCE4MetricsKeepingDays
+		// 	}
+
+		// }
+	} else {
+		// if strings.Contains(clusterctx, "tcs") {
+		// 	daysRunning = TCSMetricsKeepingDays
+		// } else {
+		// 	daysRunning = DCE4MetricsKeepingDays
+		// }
+		log.Info().Msgf("in cluster %s the pod %s's starttime is null,please check it",clusterctx,pod.Name)
+		return 0
 	}
 	return daysRunning
 }

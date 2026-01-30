@@ -16,8 +16,9 @@ const (
 	dce4vm_prometheus_url   = "http://30.1.64.244:30072"
 	dce4qc_prometheus_url   = "http://10.1.77.249:30072"
 	dce4prod_prometheus_url = "http://10.2.67.244:30072"
-	//dce4dr_prometheus_url   = "http://30.2.67.244:30072"
+	dce4dr_prometheus_url   = "http://30.2.67.244:30072"
 	tcs_prometheus_url = "infrastore.yunapi3.tcs.tcstest.z-bank.com"
+	tcs_prod_prometheus_url = "infrastore.yunapi3.tcsprod.z-bank.com"
 
 	//WasteUnitTopN = 9
 )
@@ -28,8 +29,9 @@ func init() {
 	clusterctxprometheusmap["dce4-vm"] = dce4vm_prometheus_url
 	clusterctxprometheusmap["dce4-qc"] = dce4qc_prometheus_url
 	clusterctxprometheusmap["dce4-prod"] = dce4prod_prometheus_url
-	clusterctxprometheusmap["dce4-dr"] = dce4prod_prometheus_url
+	clusterctxprometheusmap["dce4-dr"] = dce4dr_prometheus_url
 	clusterctxprometheusmap["tcs"] = tcs_prometheus_url
+	clusterctxprometheusmap["tcs-prod"] = tcs_prod_prometheus_url
 }
 
 var excludenamespaces = []string{"dce-system", "demo", "devops", "dx-insight", "kube-system"}
@@ -39,7 +41,7 @@ func QueryAndWrite() error {
 	zerolog.SetGlobalLevel(zerolog.DebugLevel)
 	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
 
-	clusterctx := flag.String("c", "dce4-prod", "specific the cluster name,can only be one of dce4-vm,dce4-qc,dce4-prod,dce4-dr")
+	clusterctx := flag.String("c", "dce4-prod", "specific the cluster name,can only be one of dce4-vm,dce4-qc,dce4-prod,dce4-dr,tcs,tcs-prod")
 	reporttype := flag.String("t", "cpu", "specific the type of resource to report,can only be cpu or memory")
 	wastetopn := flag.Int("n", 9, "specific the top N waste resource to report")
 
