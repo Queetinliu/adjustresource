@@ -2,6 +2,7 @@ package pkg
 
 import (
 	"fmt"
+	"log"
 	"math"
 	"sort"
 )
@@ -16,14 +17,18 @@ func CalcuateWasteByNamespace[T ResourceInfo](nsresourceinfo NamespaceResourceIn
 
 func CalcuateWasteByUnit[T ResourceInfo](podresourceinfomap map[string]PodResourceInfo[T]) float64 {
 	sum := float64(0)
-	for _, resourceinfo := range podresourceinfomap {
+	for podname, resourceinfo := range podresourceinfomap {
+		podwaste := float64(0)
 		for _, containerinfo := range resourceinfo.ContainerInfoLists {
-			sum += CalcuateWaste(containerinfo)
+			podwaste += CalcuateWaste(containerinfo)
 		}
+		log.Printf("for pod %s the waste resource is: %f\n", podname, podwaste)
+		sum += podwaste
 	}
 	return sum
 }
 
+// 这里是将请求值与使用值进行对比，计算浪费的资源量
 func CalcuateWaste(resourceinfo ResourceInfo) float64 {
 	var count float64
 	request := resourceinfo.GetRequest()
@@ -58,15 +63,15 @@ func GetSuggestedResourceRequest[T ResourceInfo](unitresource UnitResourceInfo[T
 }
 
 // GetSuggestedMemoryLimit calculates the suggested memory limit for each container in a pod.
-func GetSuggestedMemoryLimit(unitmeminfo UnitMemoryResourceInfo) map[string]float64 {
-	suggestedmemorylimit := make(map[string]float64)
+// func GetSuggestedMemoryLimit(unitmeminfo UnitMemoryResourceInfo) map[string]float64 {
+// 	suggestedmemorylimit := make(map[string]float64)
 
-	// the podmeminfo.ContainerMaxResourceUsage use the container name as key, it can replace ContainerMaxMemoryUsageMap
-	for containername, maxmemoryusage := range unitmeminfo.ContainerMaxResourceUsage {
-		suggestedmemorylimit[containername] = maxmemoryusage * 1.2
-	}
-	return suggestedmemorylimit
-}
+// 	// the podmeminfo.ContainerMaxResourceUsage use the container name as key, it can replace ContainerMaxMemoryUsageMap
+// 	for containername, maxmemoryusage := range unitmeminfo.ContainerMaxResourceUsage {
+// 		suggestedmemorylimit[containername] = maxmemoryusage * 1.2
+// 	}
+// 	return suggestedmemorylimit
+// }
 
 // GetHumanReadableMemoryRequest converts memory request values to human-readable strings.
 func GetHumanReadableMemoryRequest(memrequest map[string]float64) map[string]string {

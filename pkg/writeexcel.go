@@ -56,6 +56,9 @@ func PrepareExcel() (*excelize.File, int, error) {
 	return f, index, nil
 }
 
+// 因为计算浪费是将每个容器的请求值与使用值求差值，因此在计算内存浪费时，会出现内存浪费值与 (内存请求值-内存建议值)*pod
+// 大很多的情况，因为内存建议值是基于内存使用最大值计算的，而多个副本副本内存使用相差较大就会出现这种情况
+// 这是符合预期的
 func SaveExcel(f *excelize.File, index int, filename string) error {
 	// Set active sheet of the workbook.
 	f.SetActiveSheet(index)
