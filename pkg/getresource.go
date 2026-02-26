@@ -104,6 +104,7 @@ func PodMemoryQueryNew() *PodMemoryQuery {
 	}
 }
 
+// 获取容器资源的最大使用量
 func (unitinfo *UnitResourceInfo[T]) GetContainerMaxUsage(podresinfomap map[string]PodResourceInfo[T]) {
 	containerMaxResourceUsage := make(map[string]float64)
 	for _, podResourceInfo := range podresinfomap {
@@ -129,12 +130,13 @@ func (unitmeminfo *UnitMemoryResourceInfo) GetContainerMaxUsage(podresinfomap ma
 	unitmeminfo.UnitResourceInfo.GetContainerMaxUsage(podresinfomap)
 }
 
-// GetPodMax retrieves the maximum resource usage for a pod's containers.
+// 获取pod资源信息
 func (podResource *PodResourceQuery[T]) GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[T], error) {
 	egContainer, egCtxContainer := errgroup.WithContext(ctx)
 	egContainer.SetLimit(concurrentlimit)
 
 	containerInfoMap := make(map[string]T)
+	// 为了并发安全，使用sync.Map来存储容器的资源信息，等所有goroutine完成后再将sync.Map中的数据存储到containerInfoMap中
 	var containerInfoSyncMap sync.Map
 
 	for _, container := range pod.Spec.Containers {
@@ -142,10 +144,12 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(clusterctx string, po
 			var containerInfo T
 			var ok bool
 			switch podResource.ResourceType { // Use ResourceType to determine the type
+				// 获取容器的request和limit信息，并转换为T类型
 			case "cpu":
 				cpuInfo := &ContainerCpuResourceInfo{}
 				cpuInfo.Request = container.Resources.Requests.Cpu().DeepCopy()
 				cpuInfo.Limit = container.Resources.Limits.Cpu().DeepCopy()
+				// 这里使用any进行类型转换，因为T是一个泛型类型，编译器无法确定它的具体类型，因此需要先转换为any类型，然后再断言为T类型
 				containerInfo, ok = any(cpuInfo).(T)
 				if !ok {
 					return fmt.Errorf("failed to convert ContainerCpuResourceInfo to T")
@@ -164,7 +168,9 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(clusterctx string, po
 			default:
 				return fmt.Errorf("unsupported resource type: %s", podResource.ResourceType)
 			}
-
+			// 上面的语句通过类型转换，实际获取了container的request和limit信息，并存储在containerInfo中
+            // 根据cpu和memory,分别调用不同的prometheus查询语句，获取使用量，并设置到containerInfo中
+			// cpu是平均使用率，memory是最大使用量
 			query := fmt.Sprintf(podResource.QueryTemplate, container.Name, pod.Name, namespace)
 			if podResource.IsRate {
 				query = fmt.Sprintf("avg_over_time(rate(%s[5m])[%dd:5m])", query, runningdays)
@@ -214,6 +220,7 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(clusterctx string, po
 
 }
 
+// 获取某个负载下所有pod的资源信息
 func GetPodsResourceInfo[T ResourceInfo, Q ResourceQuery[T]](wlparams ProcessWorkloadParams, pods *corev1.PodList, newQuery func() Q) (map[string]PodResourceInfo[T], error) {
 	eg, egCtx := errgroup.WithContext(wlparams.Ctx)
 	eg.SetLimit(concurrentlimit)

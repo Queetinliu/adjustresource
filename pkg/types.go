@@ -60,6 +60,7 @@ type PodResourceInfo[T ResourceInfo] struct {
 
 // ResourceQuery represents a query for a specific resource.
 type ResourceQuery[T ResourceInfo] interface {
+	// 获取单个pod资源信息，实际就是pod中容器的资源信息，包括request、limit和usage
 	GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[T], error)
 	//GetPodResourceInfo() PodResourceInfo[T]
 }

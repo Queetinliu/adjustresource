@@ -40,6 +40,7 @@ func GetPrometheusAPi(clusterctx string) (v1.API, error) {
 
 }
 
+// 处理负载
 func processWorkload[T ResourceInfo, Q ResourceQuery[T]](wlparams ProcessWorkloadParams, newQuery func() Q) (UnitResourceInfo[T], error) {
 	unitresourceinfo := UnitResourceInfo[T]{}
 	var labels map[string]string
@@ -172,6 +173,7 @@ func QueryResouce[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx st
 	return unitresourceinfolist, nil
 }
 
+// 这里处理不同的负载，包括deployment,statefulset和daemonset
 func processresouce[T ResourceInfo, WL any](nsegctx context.Context, wl WL, unitresourceinfolist *[]UnitResourceInfo[T], unitresourcemap map[string]UnitResourceInfo[T], syncunitresmap *sync.Map, resourcetype string, wd ProcessWorkloadParams) error {
 	eg, egctx := errgroup.WithContext(nsegctx)
 	eg.SetLimit(concurrentlimit)
@@ -237,6 +239,7 @@ func processresouce[T ResourceInfo, WL any](nsegctx context.Context, wl WL, unit
 	return nil
 }
 
+// 处理负载，按类型处理
 func processWorkloadResource(wkparams ProcessWorkloadParams, resourcetype string) (interface{}, error) {
 	switch resourcetype {
 	case "cpu":
