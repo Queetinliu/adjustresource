@@ -12,6 +12,7 @@ import (
 	"k8s.io/client-go/util/homedir"
 )
 
+// 定义各个prometheus的url地址
 const (
 	dce4vm_prometheus_url   = "http://30.1.64.244:30072"
 	dce4qc_prometheus_url   = "http://10.1.77.249:30072"
@@ -23,6 +24,7 @@ const (
 	//WasteUnitTopN = 9
 )
 
+// 定义集群与prometheus url的映射关系
 var clusterctxprometheusmap = make(map[string]string)
 
 func init() {
