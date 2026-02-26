@@ -46,6 +46,10 @@ func QueryAndWrite() error {
 	clusterctx := flag.String("c", "dce4-prod", "specific the cluster name,can only be one of dce4-vm,dce4-qc,dce4-prod,dce4-dr,tcs,tcs-prod")
 	reporttype := flag.String("t", "cpu", "specific the type of resource to report,can only be cpu or memory")
 	wastetopn := flag.Int("n", 9, "specific the top N waste resource to report")
+    namespace := flag.String("n", "", "specific the namespace to report")
+	workload := flag.String("w", "", "specific the workload to report")
+	queryfile := flag.String("f", "", "please specific the query file include it's full path to report")
+
 
 	//如果Kubeconfig放在别处定义，会出现flag.Parse()出现在参数定义之前，会出现各种问题。
 	var kubeconfig *string
@@ -55,6 +59,10 @@ func QueryAndWrite() error {
 		kubeconfig = flag.String("kubeconfig", "", "absolute path to the kubeconfig file")
 	}
 	flag.Parse()
+
+    if *clusterctx == "" || *reporttype == "" {
+		return fmt.Errorf("cluster name and report type must be specified")
+	}
 
 	clientset, err := GetClientSet(*clusterctx, *kubeconfig)
 	if err != nil {
