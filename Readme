@@ -2,6 +2,9 @@
 而多个副本副本内存使用相差较大就会出现这种情况,这是符合预期的
 2. 给出内存的建议值时，已经将内存使用的最大值乘以1.2了
 
+
+支持csv作为文件输入，表头是这样的:"namespace","workloadtype","workloadname","containername"
+
 如果输入了inputfile,优先读取inputfile中的资源进行计算
 如果包含了modulename,则只计算modulename对应的资源
 如果包含了namespace,则只计算namespace对应的资源
