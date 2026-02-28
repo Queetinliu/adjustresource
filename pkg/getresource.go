@@ -144,7 +144,7 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(clusterctx string, po
 			var containerInfo T
 			var ok bool
 			switch podResource.ResourceType { // Use ResourceType to determine the type
-				// 获取容器的request和limit信息，并转换为T类型
+			// 获取容器的request和limit信息，并转换为T类型
 			case "cpu":
 				cpuInfo := &ContainerCpuResourceInfo{}
 				cpuInfo.Request = container.Resources.Requests.Cpu().DeepCopy()
@@ -169,7 +169,7 @@ func (podResource *PodResourceQuery[T]) GetPodResourceInfo(clusterctx string, po
 				return fmt.Errorf("unsupported resource type: %s", podResource.ResourceType)
 			}
 			// 上面的语句通过类型转换，实际获取了container的request和limit信息，并存储在containerInfo中
-            // 根据cpu和memory,分别调用不同的prometheus查询语句，获取使用量，并设置到containerInfo中
+			// 根据cpu和memory,分别调用不同的prometheus查询语句，获取使用量，并设置到containerInfo中
 			// cpu是平均使用率，memory是最大使用量
 			query := fmt.Sprintf(podResource.QueryTemplate, container.Name, pod.Name, namespace)
 			if podResource.IsRate {
@@ -262,32 +262,26 @@ func GetRunningDays(clusterctx string, pod corev1.Pod) int {
 	if pod.Status.StartTime != nil {
 		startTime = pod.Status.StartTime.Time
 		daysRunning = int(currentTime.Sub(startTime).Hours() / 24)
-    switch {
-	case daysRunning <= 1:
-		daysRunning = 1
-	// case daysRunning <= 15:
-	// 	daysRunning = daysRunning
-	case daysRunning < 30:
-		if strings.Contains(clusterctx, "dce") {
-			daysRunning = DCE4MetricsKeepingDays
-	}
-	case daysRunning >= 30:
-		if strings.Contains(clusterctx, "tcs") {
-			daysRunning = TCSMetricsKeepingDays
-		} else {
-			daysRunning = DCE4MetricsKeepingDays
+		switch {
+		case daysRunning <= 1:
+			daysRunning = 1
+		// case daysRunning <= 15:
+		// 	daysRunning = daysRunning
+		case daysRunning < 30:
+			if strings.Contains(clusterctx, "dce") {
+				daysRunning = DCE4MetricsKeepingDays
+			}
+		case daysRunning >= 30:
+			if strings.Contains(clusterctx, "tcs") {
+				daysRunning = TCSMetricsKeepingDays
+			} else {
+				daysRunning = DCE4MetricsKeepingDays
+			}
 		}
-	}
-
-
-
-
 
 		// if daysRunning < 1 {
 		// 	daysRunning = 1
 		// }
-        
-
 
 		// if daysRunning > 15 {
 		// 	if strings.Contains(clusterctx, "tcs") {
@@ -303,7 +297,7 @@ func GetRunningDays(clusterctx string, pod corev1.Pod) int {
 		// } else {
 		// 	daysRunning = DCE4MetricsKeepingDays
 		// }
-		log.Info().Msgf("in cluster %s the pod %s's starttime is null,please check it",clusterctx,pod.Name)
+		log.Info().Msgf("in cluster %s the pod %s's starttime is null,please check it", clusterctx, pod.Name)
 		return 0
 	}
 	return daysRunning
