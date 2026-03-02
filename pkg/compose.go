@@ -4,13 +4,22 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
+	prometheusv1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/rs/zerolog"
+	"golang.org/x/sync/errgroup"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/util/homedir"
+	"github.com/gocarina/gocsv"
+	k8sapierrors "k8s.io/apimachinery/pkg/api/errors"
+	"github.com/prometheus/client_golang/api"
 )
 
 // 定义各个prometheus的url地址
@@ -242,160 +251,242 @@ func QueryAndWrite() error {
 
 }
 
-// func GetAllNamespacesResourceWaste[T ResourceInfo](clientset *kubernetes.Clientset, clusterctx *string, namespaces []string, resourcetype string, wastetopn int) error {
-// 	wasteresinfounitlists, err := QueryAllNamespacesResouce[T](clientset, *clusterctx, namespaces, resourcetype)
-// 	if err != nil {
-// 		return err
-// 	}
-// 	// get time with format YYYYMMDDHHMMSS
-// 	currcenttime := time.Now().Format("20060102150405")
-// 	// save the excel file
-// 	// get the resourceinfo type
-// 	switch resourcetype {
-// 	case "cpu":
+func QueryAllNamespacesResouce[T ResourceInfo](ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx string, namespaces []string, resourcetype string) ([]UnitResourceInfo[T], error) {
 
-// 		byunitfilename := fmt.Sprintf("%s-%s-%s-byunit.xlsx", *clusterctx, currcenttime, resourcetype)
-// 		cpubyunit := GetWasteCpuByUnit(wasteresinfounitlists, byunitfilename, wastetopn, true)
-// 		err = cpubyunit.WriteExcel()
-// 		if err != nil {
-// 			return fmt.Errorf("error writing CPU by unit Excel: %w", err)
-// 		}
-
-// 		return nil
-// 	case "memory":
-
-// 		byunitfilename := fmt.Sprintf("%s-%s-%s-byunit.xlsx", *clusterctx, currcenttime, resourcetype)
-// 		memorybyunit := GetWasteMemoryByUnit(wasteresinfounitlists, byunitfilename, wastetopn, true)
-// 		err = memorybyunit.WriteExcel()
-// 		if err != nil {
-// 			return err
-// 		}
-// 		return nil
-// 	default:
-// 		return fmt.Errorf("the resource type is not supported")
-// 	}
-// }
-
-func GetWasteCpuByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], byunitfilename string, wastetopn int, filtered bool) CpuByUnit {
-	wastecpuinfounitlistsTyped := make([]UnitResourceInfo[*ContainerCpuResourceInfo], len(wasteresinfounitlists))
-	for i, wasteunitresinfo := range wasteresinfounitlists {
-		wasteunitcpuinfo := &UnitResourceInfo[*ContainerCpuResourceInfo]{
-			WorkLoad: WorkLoad{
-				Name:      wasteunitresinfo.Name,
-				Type:      wasteunitresinfo.Type,
-				Namespace: wasteunitresinfo.Namespace,
-			},
-			ContainerMaxResourceUsage: wasteunitresinfo.ContainerMaxResourceUsage,
-			Wasted:                    wasteunitresinfo.Wasted,
-		}
-		podcpuinfomap := make(map[string]PodResourceInfo[*ContainerCpuResourceInfo])
-		podcpuinfo := PodResourceInfo[*ContainerCpuResourceInfo]{}
-		for podname, podresinfo := range wasteunitresinfo.PodResourceInfoLists {
-			containercpuinfomap := make(map[string]*ContainerCpuResourceInfo)
-			for containername, containerresinfo := range podresinfo.ContainerInfoLists {
-				containercpuinfo := &ContainerCpuResourceInfo{
-					ContainerResourceInfo: ContainerResourceInfo[*ContainerCpuResourceInfo]{
-						Request: containerresinfo.GetRequest(),
-						Limit:   containerresinfo.GetLimit(),
-						Usage:   containerresinfo.GetUsage(),
-					},
-				}
-				containercpuinfomap[containername] = containercpuinfo
-
+	allnamespacesunitresourceinfolist := make([]UnitResourceInfo[T], 0)
+	nseg, nsegctx := errgroup.WithContext(ctx)
+	nseg.SetLimit(concurrentlimit)
+	nsmu := &sync.Mutex{}
+	for _, ns := range namespaces {
+		ns := ns
+		// define a sync.map for the unitresmap
+		// unitresourcemap := make(map[string]UnitResourceInfo[T])
+		// var syncunitresmap sync.Map
+		nseg.Go(func() error {
+			// exclude some namespaces
+			if slices.Contains(excludenamespaces, ns) {
+				return nil
 			}
-			podcpuinfo.ContainerInfoLists = containercpuinfomap
-			podcpuinfomap[podname] = podcpuinfo
-		}
-		wasteunitcpuinfo.PodResourceInfoLists = podcpuinfomap
-		wastecpuinfounitlistsTyped[i] = *wasteunitcpuinfo
-	}
-	sort.Slice(wastecpuinfounitlistsTyped, func(i, j int) bool {
-		return wastecpuinfounitlistsTyped[i].Wasted > wastecpuinfounitlistsTyped[j].Wasted
-	})
-	if filtered {
-		return CpuByUnit{
-			ResourceByUnit: ResourceByUnit[*ContainerCpuResourceInfo]{ // Use ResourceByUnit directly
-				Filename:         byunitfilename,
-				ResourceInfoList: wastecpuinfounitlistsTyped[:wastetopn],
-			},
-		}
-	} else {
-		return CpuByUnit{
-			ResourceByUnit: ResourceByUnit[*ContainerCpuResourceInfo]{ // Use ResourceByUnit directly
-				Filename:         byunitfilename,
-				ResourceInfoList: wastecpuinfounitlistsTyped,
-			},
-		}
-	}
+			namespaceunitresourceinfolist, err := QueryNamespaceResouce[T](nsegctx, clientset, prometheusapi, clusterctx, ns, resourcetype)
+			if err != nil {
+				return err
+			}
+			nsmu.Lock()
+			allnamespacesunitresourceinfolist = append(allnamespacesunitresourceinfolist, namespaceunitresourceinfolist...)
+			nsmu.Unlock()
+			return nil
 
-	// cpubyunit := &CpuByUnit{
-	// 	ResourceByUnit: ResourceByUnit[*ContainerCpuResourceInfo]{ // Use ResourceByUnit directly
-	// 		Filename:         byunitfilename,
-	// 		ResourceInfoList: wastecpuinfounitlistsTyped[:wastetopn],
-	// 	},
-	// }
-	// return *cpubyunit
+		})
+	}
+	err := nseg.Wait()
+	if err != nil {
+		return nil, err
+	}
+	return allnamespacesunitresourceinfolist, nil
 }
 
-func GetWasteMemoryByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], byunitfilename string, wastetopn int, filtered bool) MemoryByUnit {
-	wastememoryinfounitlistsTyped := make([]UnitResourceInfo[*ContainerMemoryResourceInfo], len(wasteresinfounitlists))
-	for i, wasteunitresinfo := range wasteresinfounitlists {
-		wasteunitmemoryinfo := &UnitResourceInfo[*ContainerMemoryResourceInfo]{
-			WorkLoad: WorkLoad{
-				Name:      wasteunitresinfo.Name,
-				Type:      wasteunitresinfo.Type,
-				Namespace: wasteunitresinfo.Namespace,
-			},
-			ContainerMaxResourceUsage: wasteunitresinfo.ContainerMaxResourceUsage,
-			Wasted:                    wasteunitresinfo.Wasted,
-		}
-		podmemoryinfomap := make(map[string]PodResourceInfo[*ContainerMemoryResourceInfo])
-		podmemoryinfo := PodResourceInfo[*ContainerMemoryResourceInfo]{}
-		for podname, podresinfo := range wasteunitresinfo.PodResourceInfoLists {
-			containermemoryinfomap := make(map[string]*ContainerMemoryResourceInfo)
-			for containername, containerresinfo := range podresinfo.ContainerInfoLists {
-				containermemoryinfo := &ContainerMemoryResourceInfo{
-					ContainerResourceInfo: ContainerResourceInfo[*ContainerMemoryResourceInfo]{
-						Request: containerresinfo.GetRequest(),
-						Limit:   containerresinfo.GetLimit(),
-						Usage:   containerresinfo.GetUsage(),
-					},
-				}
-				containermemoryinfomap[containername] = containermemoryinfo
-
-			}
-			podmemoryinfo.ContainerInfoLists = containermemoryinfomap
-			podmemoryinfomap[podname] = podmemoryinfo
-		}
-		wasteunitmemoryinfo.PodResourceInfoLists = podmemoryinfomap
-		wastememoryinfounitlistsTyped[i] = *wasteunitmemoryinfo
+func QueryNamespaceResouce[T ResourceInfo](ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx string, namespace string, resourcetype string) ([]UnitResourceInfo[T], error) {
+	unitresourceinfolist := make([]UnitResourceInfo[T], 0)
+	processwdparams := ProcessWorkloadParams{
+		PrometheusApi: prometheusapi,
+		ClusterCtx:    clusterctx,
+		Clientset:     clientset,
+		Ctx:           ctx,
+		Namespace:     namespace,
 	}
+	eg, egctx := errgroup.WithContext(ctx)
+	eg.SetLimit(concurrentlimit)
+	mu := &sync.Mutex{}
 
-	sort.Slice(wastememoryinfounitlistsTyped, func(i, j int) bool {
-		return wastememoryinfounitlistsTyped[i].Wasted > wastememoryinfounitlistsTyped[j].Wasted
+	eg.Go(func() error {
+		deployments, err := clientset.AppsV1().Deployments(namespace).List(egctx, metav1.ListOptions{})
+		if err != nil {
+			return err
+		}
+
+		deploymentsUnitResourceInfo, err := processresouce[T](egctx, *deployments, resourcetype, processwdparams)
+		if err != nil {
+			return err
+		}
+		mu.Lock()
+		unitresourceinfolist = append(unitresourceinfolist, deploymentsUnitResourceInfo...)
+		mu.Unlock()
+		return nil
+
 	})
-	if filtered {
-		return MemoryByUnit{
-			ResourceByUnit: ResourceByUnit[*ContainerMemoryResourceInfo]{
-				Filename:         byunitfilename,
-				ResourceInfoList: wastememoryinfounitlistsTyped[:wastetopn],
-			},
+	eg.Go(func() error {
+
+		statefulsets, err := clientset.AppsV1().StatefulSets(namespace).List(egctx, metav1.ListOptions{})
+		if err != nil {
+			return err
 		}
-	} else {
-		return MemoryByUnit{
-			ResourceByUnit: ResourceByUnit[*ContainerMemoryResourceInfo]{
-				Filename:         byunitfilename,
-				ResourceInfoList: wastememoryinfounitlistsTyped,
-			},
+		statefulsetsUnitResourceInfo, err := processresouce[T](egctx, *statefulsets, resourcetype, processwdparams)
+		if err != nil {
+			return err
 		}
+		mu.Lock()
+		unitresourceinfolist = append(unitresourceinfolist, statefulsetsUnitResourceInfo...)
+		mu.Unlock()
+		return nil
+	})
+
+	eg.Go(func() error {
+		daemonsets, err := clientset.AppsV1().DaemonSets(namespace).List(egctx, metav1.ListOptions{})
+		if err != nil {
+			return err
+		}
+		daemonsetsUnitResourceInfo, err := processresouce[T](egctx, *daemonsets, resourcetype, processwdparams)
+		if err != nil {
+			return err
+		}
+		mu.Lock()
+		unitresourceinfolist = append(unitresourceinfolist, daemonsetsUnitResourceInfo...)
+		mu.Unlock()
+		return nil
+	})
+	err := eg.Wait()
+	if err != nil {
+		return nil, err
 	}
 
-	// memorybyunit := &MemoryByUnit{
-	// 	ResourceByUnit: ResourceByUnit[*ContainerMemoryResourceInfo]{
-	// 		Filename:         byunitfilename,
-	// 		ResourceInfoList: wastememoryinfounitlistsTyped[:wastetopn], // Use the entire list or adjust as needed
-	// 	},
-	// }
-	// return *memorybyunit
+	if len(unitresourceinfolist) == 0 {
+		return nil, err
+	}
+	return unitresourceinfolist, nil
+
+}
+
+func QueryNamespaceWorkloadResouce[T ResourceInfo](ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx string, namespace string, workloadname string, resourcetype string) (UnitResourceInfo[T], error) {
+
+	workload, err := GetWorkload(clientset, namespace, workloadname, ctx)
+	if err != nil {
+		return UnitResourceInfo[T]{}, err
+	}
+	processwdparams := ProcessWorkloadParams{
+		PrometheusApi: prometheusapi,
+		ClusterCtx:    clusterctx,
+		Clientset:     clientset,
+		Ctx:           ctx,
+		WorkLoad:      workload,
+		Namespace:     namespace,
+	}
+	unitresourceinfo, err := processWorkloadResource(processwdparams, resourcetype)
+	if err != nil {
+		return UnitResourceInfo[T]{}, err
+	}
+	typedUnitResourceInfo, ok := unitresourceinfo.(UnitResourceInfo[T])
+	if !ok {
+		return UnitResourceInfo[T]{}, fmt.Errorf("unexpected type for unit resource info: %T", unitresourceinfo)
+	}
+	return typedUnitResourceInfo, nil
+}
+
+func GetWorkload(clientset *kubernetes.Clientset, namespace string, workload string, ctx context.Context) (interface{}, error) {
+	deployment, err := clientset.AppsV1().Deployments(namespace).Get(ctx, workload, metav1.GetOptions{})
+	if err != nil {
+		// if the error is not found, return nil
+		if k8sapierrors.IsNotFound(err) {
+			// maybe it's statefulset
+			statefulset, err := clientset.AppsV1().StatefulSets(namespace).Get(ctx, workload, metav1.GetOptions{})
+			if err != nil {
+				// if the error is not found, return nil
+				if k8sapierrors.IsNotFound(err) {
+					// maybe it's daemonset
+					daemonset, err := clientset.AppsV1().DaemonSets(namespace).Get(ctx, workload, metav1.GetOptions{})
+					if err != nil {
+						return nil, err
+					}
+					return *daemonset, nil
+				}
+				return nil, err
+			}
+			return *statefulset, nil
+		}
+	}
+	return *deployment, nil
+}
+
+type WithoutMemoryLimitK8s struct {
+	Namespace     string `csv:"namespace"`
+	WorkloadType  string `csv:"workloadtype"`
+	WorkloadName  string `csv:"workloadname"`
+	ContainerName string `csv:"containername"`
+}
+
+func GetSuggestResourceByFile[T ResourceInfo](ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx string, file string, resourcetype string) ([]UnitResourceInfo[T], error) {
+	clientsFile, err := os.OpenFile(file, os.O_RDWR|os.O_CREATE, os.ModePerm)
+	if err != nil {
+		return nil, err
+	}
+	defer clientsFile.Close()
+
+	workloads := []*WithoutMemoryLimitK8s{}
+
+	if err := gocsv.UnmarshalFile(clientsFile, &workloads); err != nil { // Load clients from file
+		return nil, err
+	}
+	//processworkloads := make([]interface{}, 0)
+
+	UnitResourceInfoList := make([]UnitResourceInfo[T], 0)
+	// get the workload resource info
+	eg, egctx := errgroup.WithContext(context.Background())
+	eg.SetLimit(concurrentlimit)
+	mu := &sync.Mutex{}
+
+	for _, workload := range workloads {
+		foundworkload, err := GetWorkload(clientset, workload.Namespace, workload.WorkloadName, ctx)
+		if err != nil {
+			return nil, err
+		}
+		eg.Go(func() error {
+			unitresinfo, err := processWorkloadResource(ProcessWorkloadParams{
+				PrometheusApi: prometheusapi,
+				ClusterCtx:    clusterctx,
+				Clientset:     clientset,
+				Ctx:           egctx,
+				WorkLoad:      foundworkload,
+				Namespace:     workload.Namespace,
+			}, resourcetype)
+			if err != nil {
+				return err
+			}
+			typedUnitResourceInfo, ok := unitresinfo.(UnitResourceInfo[T])
+			if !ok {
+				return fmt.Errorf("unexpected type for unit resource info: %T", unitresinfo)
+			}
+			mu.Lock()
+			UnitResourceInfoList = append(UnitResourceInfoList, typedUnitResourceInfo)
+			mu.Unlock()
+			return nil
+		})
+	}
+	err = eg.Wait()
+	if err != nil {
+		return nil, err
+	}
+	return UnitResourceInfoList, nil
+}
+
+
+func GetNamespaces(clientset *kubernetes.Clientset) ([]string, error) {
+	nslist, err := clientset.CoreV1().Namespaces().List(context.TODO(), metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	namespaces := make([]string, 0)
+	for _, ns := range nslist.Items {
+		namespaces = append(namespaces, ns.Name)
+	}
+	return namespaces, nil
+}
+
+func GetPrometheusAPi(clusterctx string) (prometheusv1.API, error) {
+	promClient, err := api.NewClient(api.Config{
+		Address: clusterctxprometheusmap[clusterctx],
+	})
+	if err != nil {
+		return nil, err
+	}
+	return prometheusv1.NewAPI(promClient), nil
 
 }

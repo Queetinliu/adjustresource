@@ -64,11 +64,6 @@ func Querytcs(clusterctx, query string, starttime string) (model.SampleValue, er
 		},
 		retryStrategy...,
 	)
-	//response, err := client.ProxyAllDataSourceRequestByName(request)
-	//if _, ok := err.(*errors.TceCloudSDKError); ok {
-	//	log.Debug().Msgf("the request params is: start %s,query %s", *request.Params.Start, *request.Params.Query)
-	//	return model.ZeroSample.Value, fmt.Errorf("An API error has returned: %s", err)
-	//}
 	if err != nil {
 		log.Debug().Msgf("the request params is: start %s,query %s", *request.Params.Start, *request.Params.Query)
 		return model.ZeroSample.Value, fmt.Errorf("an unknown error has returned: %s", err)

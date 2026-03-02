@@ -7,14 +7,19 @@ import (
 	"strings"
 	"sync"
 	"time"
+	
 
-	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
+	prometheusv1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/prometheus/common/model"
 
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	k8sv1 "k8s.io/api/apps/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	apimachinery_labels "k8s.io/apimachinery/pkg/labels"
+	"k8s.io/client-go/kubernetes"
 )
 
 const concurrentlimit = 5
@@ -50,7 +55,7 @@ func (containercpuinfo *ContainerCpuResourceInfo) SetUsage(usage float64) {
 	containercpuinfo.Usage = usage
 }
 
-func (podcpuquery *PodCpuQuery) GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[*ContainerCpuResourceInfo], error) {
+func (podcpuquery *PodCpuQuery) GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api prometheusv1.API, ctx context.Context, runningdays int) (PodResourceInfo[*ContainerCpuResourceInfo], error) {
 	return podcpuquery.PodResourceQuery.GetPodResourceInfo(clusterctx, pod, namespace, v1api, ctx, runningdays)
 }
 
@@ -77,7 +82,7 @@ func PodCpuQueryNew() *PodCpuQuery {
 	}
 }
 
-func (podmemquery *PodMemoryQuery) GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[*ContainerMemoryResourceInfo], error) {
+func (podmemquery *PodMemoryQuery) GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api prometheusv1.API, ctx context.Context, runningdays int) (PodResourceInfo[*ContainerMemoryResourceInfo], error) {
 	return podmemquery.PodResourceQuery.GetPodResourceInfo(clusterctx, pod, namespace, v1api, ctx, runningdays)
 }
 
@@ -131,7 +136,7 @@ func (unitmeminfo *UnitMemoryResourceInfo) GetContainerMaxUsage(podresinfomap ma
 }
 
 // 获取pod资源信息
-func (podResource *PodResourceQuery[T]) GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api v1.API, ctx context.Context, runningdays int) (PodResourceInfo[T], error) {
+func (podResource *PodResourceQuery[T]) GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api prometheusv1.API, ctx context.Context, runningdays int) (PodResourceInfo[T], error) {
 	egContainer, egCtxContainer := errgroup.WithContext(ctx)
 	egContainer.SetLimit(concurrentlimit)
 
@@ -278,32 +283,15 @@ func GetRunningDays(clusterctx string, pod corev1.Pod) int {
 				daysRunning = DCE4MetricsKeepingDays
 			}
 		}
-
-		// if daysRunning < 1 {
-		// 	daysRunning = 1
-		// }
-
-		// if daysRunning > 15 {
-		// 	if strings.Contains(clusterctx, "tcs") {
-		// 		daysRunning = TCSMetricsKeepingDays
-		// 	} else {
-		// 		daysRunning = DCE4MetricsKeepingDays
-		// 	}
-
-		// }
 	} else {
-		// if strings.Contains(clusterctx, "tcs") {
-		// 	daysRunning = TCSMetricsKeepingDays
-		// } else {
-		// 	daysRunning = DCE4MetricsKeepingDays
-		// }
 		log.Info().Msgf("in cluster %s the pod %s's starttime is null,please check it", clusterctx, pod.Name)
 		return 0
 	}
 	return daysRunning
 }
 
-func Query(v1api v1.API, ctx context.Context, query string) (model.SampleValue, error) {
+// 根据提供的请求公式向prometheus查询资源使用量，获取结果
+func Query(v1api prometheusv1.API, ctx context.Context, query string) (model.SampleValue, error) {
 	result, warnings, err := v1api.Query(ctx, query, time.Now())
 	if err != nil {
 		return model.ZeroSample.Value, err
@@ -320,4 +308,171 @@ func Query(v1api v1.API, ctx context.Context, query string) (model.SampleValue, 
 		return resultVector[0].Value, nil
 	}
 	return model.ZeroSample.Value, nil
+}
+
+//  处理单个负载，获取其资源情况，包括pod中容器的request、limit和usage等信息，并计算出资源浪费情况
+func processWorkload[T ResourceInfo, Q ResourceQuery[T]](wlparams ProcessWorkloadParams, newQuery func() Q) (UnitResourceInfo[T], error) {
+	unitresourceinfo := UnitResourceInfo[T]{}
+	var labels map[string]string
+	var name string
+	switch w := wlparams.WorkLoad.(type) {
+	case k8sv1.Deployment:
+		labels = w.Spec.Selector.MatchLabels
+		name = w.Name
+	case k8sv1.StatefulSet:
+		labels = w.Spec.Selector.MatchLabels
+		name = w.Name
+	case k8sv1.DaemonSet:
+		labels = w.Spec.Selector.MatchLabels
+		name = w.Name
+	default:
+		return unitresourceinfo, fmt.Errorf("unsupported workload type in function processWorkload: %T", wlparams.WorkLoad)
+	}
+	unitresourceinfo.WorkLoad.Name = name
+	unitresourceinfo.WorkLoad.Type = fmt.Sprintf("%T", wlparams.WorkLoad)
+	unitresourceinfo.WorkLoad.Namespace = wlparams.Namespace
+	realpodlist, err := getrealpodlist[T, Q](labels, wlparams.Clientset, wlparams.Ctx, wlparams.Namespace)
+	if err != nil {
+		return unitresourceinfo, err
+	}
+
+	log.Debug().Msgf("in namespace %s for %s the pod number is %d", wlparams.Namespace, name, len(realpodlist.Items))
+	podResourceInfoMap, err := GetPodsResourceInfo(wlparams, &realpodlist, newQuery)
+	if err != nil {
+		return unitresourceinfo, err
+	}
+	unitresourceinfo.PodResourceInfoLists = podResourceInfoMap
+	unitresourceinfo.GetContainerMaxUsage(unitresourceinfo.PodResourceInfoLists)
+	unitresourceinfo.Wasted = CalcuateWasteByUnit(unitresourceinfo.PodResourceInfoLists)
+	return unitresourceinfo, err
+}
+
+// 获取真正的pod列表，过滤掉非Running状态的pod
+func getrealpodlist[T ResourceInfo, Q ResourceQuery[T]](labels map[string]string, clientset *kubernetes.Clientset, ctx context.Context, ns string) (corev1.PodList, error) {
+	// By creating a single selector from all labels, we can query K8s once.
+	// This is more efficient than querying for each label and finding the intersection.
+	selector := apimachinery_labels.SelectorFromSet(labels)
+	pods, err := clientset.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: selector.String()})
+	if err != nil {
+		return corev1.PodList{}, err
+	}
+
+	var realpodlist corev1.PodList
+	for _, pod := range pods.Items {
+		if pod.Status.Phase == corev1.PodRunning {
+			realpodlist.Items = append(realpodlist.Items, pod)
+		}
+	}
+
+	return realpodlist, nil
+}
+
+// 处理负载的cpu
+func processWorkloadCpu(wlparams ProcessWorkloadParams) (UnitCpuResourceInfo, error) {
+	unitResourceInfo, err := processWorkload(wlparams, func() ResourceQuery[*ContainerCpuResourceInfo] { return PodCpuQueryNew() })
+	if err != nil {
+		return UnitCpuResourceInfo{}, err
+	}
+	return UnitCpuResourceInfo{UnitResourceInfo: unitResourceInfo}, nil
+}
+
+// 处理负载的memory
+func processWorkloadMemory(wlparams ProcessWorkloadParams) (UnitMemoryResourceInfo, error) {
+	unitResourceInfo, err := processWorkload(wlparams, func() ResourceQuery[*ContainerMemoryResourceInfo] { return PodMemoryQueryNew() })
+	if err != nil {
+		return UnitMemoryResourceInfo{}, err
+	}
+	return UnitMemoryResourceInfo{UnitResourceInfo: unitResourceInfo}, nil
+}
+
+
+
+// 这里处理不同的负载，包括deployment,statefulset和daemonset
+func processresouce[T ResourceInfo, WL any](nsegctx context.Context, wl WL, resourcetype string, wd ProcessWorkloadParams) ([]UnitResourceInfo[T], error) {
+	eg, egctx := errgroup.WithContext(nsegctx)
+	eg.SetLimit(concurrentlimit)
+	unitresourceinfolist := make([]UnitResourceInfo[T], 0)
+
+	prmu := &sync.Mutex{}
+
+	var items []interface{}
+	switch v := any(wl).(type) {
+	case k8sv1.DeploymentList:
+		for i := range v.Items {
+			items = append(items, &v.Items[i])
+		}
+	case k8sv1.StatefulSetList:
+		for i := range v.Items {
+			items = append(items, &v.Items[i])
+		}
+	case k8sv1.DaemonSetList:
+		for i := range v.Items {
+			items = append(items, &v.Items[i])
+		}
+	default:
+		return nil, fmt.Errorf("unsupported workload list type: %T", v)
+	}
+
+	for _, item := range items {
+		item := item
+		eg.Go(func() error {
+			var itemName string
+			switch t := item.(type) {
+			case *k8sv1.Deployment:
+				itemName = t.Name
+			case *k8sv1.StatefulSet:
+				itemName = t.Name
+			case *k8sv1.DaemonSet:
+				itemName = t.Name
+			default:
+				return fmt.Errorf("unsupported workload type in function processresouce: %T", item)
+			}
+			typedunitresinfo, err := QueryNamespaceWorkloadResouce[T](egctx, wd.Clientset, wd.PrometheusApi, wd.ClusterCtx, wd.Namespace, itemName, resourcetype)
+			if err != nil {
+				return err
+			}
+			prmu.Lock()
+			unitresourceinfolist = append(unitresourceinfolist, typedunitresinfo)
+			defer prmu.Unlock()
+			return nil
+		})
+	}
+	err := eg.Wait()
+	if err != nil {
+		return unitresourceinfolist, err
+	}
+
+	return unitresourceinfolist, nil
+}
+
+// 获取单个负载的资源信息，按类型处理
+func processWorkloadResource(wkparams ProcessWorkloadParams, resourcetype string) (interface{}, error) {
+	switch resourcetype {
+	case "cpu":
+		cpuResourceInfo, err := processWorkloadCpu(wkparams)
+		if err != nil {
+			return nil, err
+		}
+		unitResourceInfo := UnitResourceInfo[*ContainerCpuResourceInfo]{
+			WorkLoad:                  cpuResourceInfo.WorkLoad,                  // Adapt field names as needed
+			ContainerMaxResourceUsage: cpuResourceInfo.ContainerMaxResourceUsage, // Adapt field names
+			PodResourceInfoLists:      cpuResourceInfo.PodResourceInfoLists,      // Adapt field names
+			Wasted:                    cpuResourceInfo.Wasted,
+		}
+		return unitResourceInfo, nil
+	case "memory":
+		memoryResourceInfo, err := processWorkloadMemory(wkparams)
+		if err != nil {
+			return nil, err
+		}
+		unitResourceInfo := UnitResourceInfo[*ContainerMemoryResourceInfo]{
+			WorkLoad:                  memoryResourceInfo.WorkLoad,                  // Adapt field names as needed
+			ContainerMaxResourceUsage: memoryResourceInfo.ContainerMaxResourceUsage, // Adapt field names
+			PodResourceInfoLists:      memoryResourceInfo.PodResourceInfoLists,      // Adapt field names
+			Wasted:                    memoryResourceInfo.Wasted,
+		}
+		return unitResourceInfo, nil
+	default:
+		return nil, fmt.Errorf("unsupported resource type: %s", resourcetype)
+	}
 }
