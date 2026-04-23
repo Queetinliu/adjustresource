@@ -7,16 +7,15 @@ import (
 	"strings"
 	"sync"
 	"time"
-	
 
 	prometheusv1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/prometheus/common/model"
 
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
+	k8sv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	k8sv1 "k8s.io/api/apps/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	apimachinery_labels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
@@ -310,7 +309,7 @@ func Query(v1api prometheusv1.API, ctx context.Context, query string) (model.Sam
 	return model.ZeroSample.Value, nil
 }
 
-//  处理单个负载，获取其资源情况，包括pod中容器的request、limit和usage等信息，并计算出资源浪费情况
+// 处理单个负载，获取其资源情况，包括pod中容器的request、limit和usage等信息，并计算出资源浪费情况
 func processWorkload[T ResourceInfo, Q ResourceQuery[T]](wlparams ProcessWorkloadParams, newQuery func() Q) (UnitResourceInfo[T], error) {
 	unitresourceinfo := UnitResourceInfo[T]{}
 	var labels map[string]string
@@ -384,8 +383,6 @@ func processWorkloadMemory(wlparams ProcessWorkloadParams) (UnitMemoryResourceIn
 	}
 	return UnitMemoryResourceInfo{UnitResourceInfo: unitResourceInfo}, nil
 }
-
-
 
 // 这里处理不同的负载，包括deployment,statefulset和daemonset
 func processresouce[T ResourceInfo, WL any](nsegctx context.Context, wl WL, resourcetype string, wd ProcessWorkloadParams) ([]UnitResourceInfo[T], error) {

@@ -111,7 +111,6 @@ func GetSuggestedCpuLimit(unitcpuinfo UnitCpuResourceInfo) map[string]int64 {
 	return suggestedcpulimitmap
 }
 
-
 func GetWasteCpuByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], byunitfilename string, wastetopn int, filtered bool) CpuByUnit {
 	wastecpuinfounitlistsTyped := make([]UnitResourceInfo[*ContainerCpuResourceInfo], len(wasteresinfounitlists))
 	for i, wasteunitresinfo := range wasteresinfounitlists {

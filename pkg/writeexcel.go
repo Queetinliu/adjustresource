@@ -377,5 +377,3 @@ func WriteContent[T ResourceInfo](file *excelize.File, namespace, subjectname st
 	return rownumber, nil
 
 }
-
-

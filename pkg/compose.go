@@ -11,15 +11,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gocarina/gocsv"
+	"github.com/prometheus/client_golang/api"
 	prometheusv1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/rs/zerolog"
 	"golang.org/x/sync/errgroup"
+	k8sapierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/util/homedir"
-	"github.com/gocarina/gocsv"
-	k8sapierrors "k8s.io/apimachinery/pkg/api/errors"
-	"github.com/prometheus/client_golang/api"
 )
 
 // 定义各个prometheus的url地址
@@ -133,8 +133,8 @@ func QueryAndWrite() error {
 				workloadwasteinfounitlists = append(workloadwasteinfounitlists, unitwasteresinfo)
 			}
 			byunitfilename := fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, *reporttype, *namespace)
-			memorybyunit := GetWasteMemoryByUnit(workloadwasteinfounitlists, byunitfilename, *wastetopn, false)
-			err = memorybyunit.WriteExcel()
+			cpubyunit := GetWasteCpuByUnit(workloadwasteinfounitlists, byunitfilename, *wastetopn, false)
+			err = cpubyunit.WriteExcel()
 			if err != nil {
 				return fmt.Errorf("error writing Memory by unit Excel: %w for namespace %s and workload %s", err, *namespace, *workload)
 			}
@@ -466,7 +466,6 @@ func GetSuggestResourceByFile[T ResourceInfo](ctx context.Context, clientset *ku
 	}
 	return UnitResourceInfoList, nil
 }
-
 
 func GetNamespaces(clientset *kubernetes.Clientset) ([]string, error) {
 	nslist, err := clientset.CoreV1().Namespaces().List(context.TODO(), metav1.ListOptions{})
