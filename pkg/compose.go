@@ -15,6 +15,7 @@ import (
 	"github.com/prometheus/client_golang/api"
 	prometheusv1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/rs/zerolog"
+	excelize "github.com/xuri/excelize/v2"
 	"golang.org/x/sync/errgroup"
 	k8sapierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -50,13 +51,22 @@ var excludenamespaces = []string{"dce-system", "demo", "devops", "dx-insight", "
 
 var currcenttime = time.Now().Format("20060102150405")
 
+const (
+	Queryfile = iota + 1
+	QueryWorkLoad
+	QueryNamespace
+	QueryAll
+)
+
+var QueryType int
+
 func QueryAndWrite() error {
 	// use flag to get namespace name and cluster name
 	zerolog.SetGlobalLevel(zerolog.DebugLevel)
 	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
 
 	clusterctx := flag.String("c", "dce4-prod", "specific the cluster name,can only be one of dce4-vm,dce4-qc,dce4-prod,dce4-dr,tcs,tcs-prod")
-	reporttype := flag.String("t", "cpu", "specific the type of resource to report,can only be cpu or memory")
+	reporttype := flag.String("t", "cpu", "specific the type of resource to report,can  be cpu or memory or both")
 	wastetopn := flag.Int("n", 9, "specific the top N waste resource to report")
 	namespace := flag.String("ns", "", "specific the namespace to report")
 	workload := flag.String("w", "", "specific the workload to report,if you want to specific multiple workloads, please separate them with comma, for example: -w nginx,node-exporter")
@@ -94,161 +104,312 @@ func QueryAndWrite() error {
 	case "cpu":
 		switch {
 		case *queryfile != "":
-			// 针对不同输入参数，获取不同的unitresourceinfolist
-			// 1. 如果namespace,workload和queryfile都有值，则针对特定的namespace和workload进行查询，查询语句从queryfile中获取
-			wasteresinfounitlists, err := GetSuggestResourceByFile[*ContainerCpuResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *queryfile, *reporttype)
-			if err != nil {
-				return err
-			}
-			byunitfilename := fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, *reporttype, filepath.Base(*queryfile))
-			cpubyunit := GetWasteCpuByUnit(wasteresinfounitlists, byunitfilename, *wastetopn, false)
-			err = cpubyunit.WriteExcel()
-			if err != nil {
-				return fmt.Errorf("error writing CPU by unit Excel: %w", err)
-			}
-
-			return nil
+			return getqueryfilecpu(ctx, clientset, prometheusapi, clusterctx, queryfile, wastetopn, "", "")
 
 		case *workload != "":
-			if *namespace == "" {
-				return fmt.Errorf("namespace must be specified when workload is specified")
-			}
-			workloadwasteinfounitlists := make([]UnitResourceInfo[*ContainerCpuResourceInfo], 0)
-			if strings.Contains(*workload, ",") {
-				workloads := strings.Split(*workload, ",")
-				for _, wl := range workloads {
-					wl = strings.TrimSpace(wl)
-					unitwasteresinfo, err := QueryNamespaceWorkloadResouce[*ContainerCpuResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, wl, *reporttype)
-					if err != nil {
-						return err
-					}
-					workloadwasteinfounitlists = append(workloadwasteinfounitlists, unitwasteresinfo)
-
-				}
-			} else {
-				unitwasteresinfo, err := QueryNamespaceWorkloadResouce[*ContainerCpuResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, *workload, *reporttype)
-				if err != nil {
-					return err
-				}
-				workloadwasteinfounitlists = append(workloadwasteinfounitlists, unitwasteresinfo)
-			}
-			byunitfilename := fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, *reporttype, *namespace)
-			cpubyunit := GetWasteCpuByUnit(workloadwasteinfounitlists, byunitfilename, *wastetopn, false)
-			err = cpubyunit.WriteExcel()
-			if err != nil {
-				return fmt.Errorf("error writing Memory by unit Excel: %w for namespace %s and workload %s", err, *namespace, *workload)
-			}
-
-			return nil
+			return getworkloadcpu(ctx, clientset, prometheusapi, clusterctx, namespace, workload, wastetopn, "", "")
 
 		case *namespace != "":
-			wasteresinfounitlists, err := QueryNamespaceResouce[*ContainerCpuResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, *reporttype)
-			if err != nil {
-				return err
-			}
-			byunitfilename := fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, *reporttype, *namespace)
-			cpubyunit := GetWasteCpuByUnit(wasteresinfounitlists, byunitfilename, *wastetopn, false)
-			err = cpubyunit.WriteExcel()
-			if err != nil {
-				return fmt.Errorf("error writing CPU by unit Excel: %w for namespace %s", err, *namespace)
-			}
-			return nil
+			return getnamespacecpu(ctx, clientset, prometheusapi, clusterctx, namespace, wastetopn, "", "")
 		default:
+			return getallnamespacescpu(ctx, clientset, prometheusapi, clusterctx, namespaces, wastetopn, "", "")
 
-			// 4. 如果都没有值，则针对所有namespace进行查询，查询语句使用默认的模版
-			allnamespaceswasteunitresinfolists, err := QueryAllNamespacesResouce[*ContainerCpuResourceInfo](ctx, clientset, prometheusapi, *clusterctx, namespaces, *reporttype)
-			if err != nil {
-				return err
-			}
-			byunitfilename := fmt.Sprintf("%s-%s-%s-all.xlsx", *clusterctx, currcenttime, *reporttype)
-			cpubyunit := GetWasteCpuByUnit(allnamespaceswasteunitresinfolists, byunitfilename, *wastetopn, true)
-			err = cpubyunit.WriteExcel()
-			if err != nil {
-				return fmt.Errorf("error writing CPU by unit Excel: %w for all namespaces", err)
-			}
-			return nil
+			// // 4. 如果都没有值，则针对所有namespace进行查询，查询语句使用默认的模版
+			// allnamespaceswasteunitresinfolists, err := QueryAllNamespacesResouce[*ContainerCpuResourceInfo](ctx, clientset, prometheusapi, *clusterctx, namespaces, *reporttype)
+			// if err != nil {
+			// 	return err
+			// }
+			// byunitfilename := fmt.Sprintf("%s-%s-%s-all.xlsx", *clusterctx, currcenttime, *reporttype)
+			// cpubyunit := GetWasteCpuByUnit(allnamespaceswasteunitresinfolists, byunitfilename, *wastetopn, true)
+			// err = cpubyunit.WriteExcel()
+			// if err != nil {
+			// 	return fmt.Errorf("error writing CPU by unit Excel: %w for all namespaces", err)
+			// }
+			// return nil
 		}
 
 	case "memory":
 		switch {
 		case *queryfile != "":
-			// 针对不同输入参数，获取不同的unitresourceinfolist
-			// 1. 如果namespace,workload和queryfile都有值，则针对特定的namespace和workload进行查询，查询语句从queryfile中获取
-			wasteresinfounitlists, err := GetSuggestResourceByFile[*ContainerMemoryResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *queryfile, *reporttype)
-			if err != nil {
-				return err
-			}
-			byunitfilename := fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, *reporttype, filepath.Base(*queryfile))
-			cpubyunit := GetWasteCpuByUnit(wasteresinfounitlists, byunitfilename, *wastetopn, false)
-			err = cpubyunit.WriteExcel()
-			if err != nil {
-				return fmt.Errorf("error writing CPU by unit Excel: %w", err)
-			}
-
-			return nil
+			return getqueryfilememory(ctx, clientset, prometheusapi, clusterctx, queryfile, wastetopn, "", "")
 
 		case *workload != "":
-			if *namespace == "" {
-				return fmt.Errorf("namespace must be specified when workload is specified")
-			}
-			workloadwasteinfounitlists := make([]UnitResourceInfo[*ContainerMemoryResourceInfo], 0)
-			if strings.Contains(*workload, ",") {
-				workloads := strings.Split(*workload, ",")
-				for _, wl := range workloads {
-					wl = strings.TrimSpace(wl)
-					unitwasteresinfo, err := QueryNamespaceWorkloadResouce[*ContainerMemoryResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, wl, *reporttype)
-					if err != nil {
-						return err
-					}
-					workloadwasteinfounitlists = append(workloadwasteinfounitlists, unitwasteresinfo)
-
-				}
-			} else {
-				unitwasteresinfo, err := QueryNamespaceWorkloadResouce[*ContainerMemoryResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, *workload, *reporttype)
-				if err != nil {
-					return err
-				}
-				workloadwasteinfounitlists = append(workloadwasteinfounitlists, unitwasteresinfo)
-			}
-			byunitfilename := fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, *reporttype, *namespace)
-			memorybyunit := GetWasteMemoryByUnit(workloadwasteinfounitlists, byunitfilename, *wastetopn, false)
-			err = memorybyunit.WriteExcel()
-			if err != nil {
-				return fmt.Errorf("error writing Memory by unit Excel: %w for namespace %s and workload %s", err, *namespace, *workload)
-			}
-
-			return nil
+			return getworkloadmemory(ctx, clientset, prometheusapi, clusterctx, namespace, workload, wastetopn, "", "")
 
 		case *namespace != "":
-			wasteresinfounitlists, err := QueryNamespaceResouce[*ContainerMemoryResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, *reporttype)
-			if err != nil {
-				return err
-			}
-			byunitfilename := fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, *reporttype, *namespace)
-			memorybyunit := GetWasteMemoryByUnit(wasteresinfounitlists, byunitfilename, *wastetopn, false)
-			err = memorybyunit.WriteExcel()
-			if err != nil {
-				return fmt.Errorf("error writing Memory by unit Excel: %w for namespace %s", err, *namespace)
-			}
+			return getnamespacememory(ctx, clientset, prometheusapi, clusterctx, namespace, wastetopn, "", "")
 		default:
+			return getallnamespacesmemory(ctx, clientset, prometheusapi, clusterctx, namespaces, wastetopn, "", "")
+		}
 
-			// 4. 如果都没有值，则针对所有namespace进行查询，查询语句使用默认的模版
-			allnamespaceswasteunitresinfolists, err := QueryAllNamespacesResouce[*ContainerMemoryResourceInfo](ctx, clientset, prometheusapi, *clusterctx, namespaces, *reporttype)
+	case "both":
+		switch {
+		case *queryfile != "":
+			filename := fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, "both", filepath.Base(*queryfile))
+			// 对于不是all的情况，cpu和memory都写在同一个sheet中
+			err := getqueryfilecpu(ctx, clientset, prometheusapi, clusterctx, queryfile, wastetopn, filename, "Cpu")
 			if err != nil {
 				return err
 			}
-			byunitfilename := fmt.Sprintf("%s-%s-%s-all.xlsx", *clusterctx, currcenttime, *reporttype)
-			memorybyunit := GetWasteMemoryByUnit(allnamespaceswasteunitresinfolists, byunitfilename, *wastetopn, true)
-			err = memorybyunit.WriteExcel()
+			err = deleteDefaultSheet(filename)
 			if err != nil {
-				return fmt.Errorf("error writing Memory by unit Excel: %w for all namespaces", err)
+				// log the error but don't fail the operation
+				zerolog.Ctx(ctx).Error().Err(err).Msg("failed to delete default sheet")
 			}
+			err = getqueryfilememory(ctx, clientset, prometheusapi, clusterctx, queryfile, wastetopn, filename, "Memory")
+			if err != nil {
+				return err
+			}
+			err = getqueryfilememory(ctx, clientset, prometheusapi, clusterctx, queryfile, wastetopn, filename, "Memory")
+			if err != nil {
+				return err
+			}
+			return nil
+		case *workload != "":
+			filename := fmt.Sprintf("%s-%s-%s.xlsx", *clusterctx, currcenttime, "both")
+			err := getworkloadcpu(ctx, clientset, prometheusapi, clusterctx, namespace, workload, wastetopn, filename, "Cpu")
+			if err != nil {
+				return err
+			}
+			err = deleteDefaultSheet(filename)
+			if err != nil {
+				// log the error but don't fail the operation
+				zerolog.Ctx(ctx).Error().Err(err).Msg("failed to delete default sheet")
+			}
+			err = getworkloadmemory(ctx, clientset, prometheusapi, clusterctx, namespace, workload, wastetopn, filename, "Memory")
+			if err != nil {
+				return err
+			}
+			return nil
+		case *namespace != "":
+			filename := fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, "both", *namespace)
+			err := getnamespacecpu(ctx, clientset, prometheusapi, clusterctx, namespace, wastetopn, filename, "Cpu")
+			if err != nil {
+				return err
+			}
+			err = deleteDefaultSheet(filename)
+			if err != nil {
+				// log the error but don't fail the operation
+				zerolog.Ctx(ctx).Error().Err(err).Msg("failed to delete default sheet")
+			}
+			err = getnamespacememory(ctx, clientset, prometheusapi, clusterctx, namespace, wastetopn, filename, "Memory")
+			if err != nil {
+				return err
+			}
+			return nil
+		default:
+			filename := fmt.Sprintf("%s-%s-%s-all.xlsx", *clusterctx, currcenttime, "both")
+			err := getallnamespacescpu(ctx, clientset, prometheusapi, clusterctx, namespaces, wastetopn, filename, "Cpu")
+			if err != nil {
+				return err
+			}
+			err = deleteDefaultSheet(filename)
+			if err != nil {
+				// log the error but don't fail the operation
+				zerolog.Ctx(ctx).Error().Err(err).Msg("failed to delete default sheet")
+			}
+			err = getallnamespacesmemory(ctx, clientset, prometheusapi, clusterctx, namespaces, wastetopn, filename, "Memory")
+			if err != nil {
+				return err
+			}
+			return nil
+
 		}
 	default:
 		return fmt.Errorf("the report type is not supported,only cpu and memory are supported")
 	}
-	return nil
 
+}
+
+func deleteDefaultSheet(filename string) error {
+	fullPath := fmt.Sprintf("/root/k8scpuadjust/%s", filename)
+	f, err := excelize.OpenFile(fullPath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	int, err := f.GetSheetIndex("Sheet1")
+	if err != nil {
+		return err
+	}
+	if int != -1 {
+		f.DeleteSheet("Sheet1")
+	}
+	return f.Save()
+}
+
+func getallnamespacesmemory(ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx *string, namespaces []string, wastetopn *int, excelfilename, sheetname string) error {
+	// 4. 如果都没有值，则针对所有namespace进行查询，查询语句使用默认的模版
+	allnamespaceswasteunitresinfolists, err := QueryAllNamespacesResouce[*ContainerMemoryResourceInfo](ctx, clientset, prometheusapi, *clusterctx, namespaces, "memory")
+	if err != nil {
+		return err
+	}
+	if excelfilename == "" {
+		excelfilename = fmt.Sprintf("%s-%s-%s-all.xlsx", *clusterctx, currcenttime, "memory")
+	}
+	memorybyunit := GetWasteMemoryByUnit(allnamespaceswasteunitresinfolists, *wastetopn, true)
+	err = memorybyunit.WriteExcel(excelfilename, sheetname)
+	if err != nil {
+		return fmt.Errorf("error writing Memory by unit Excel: %w for all namespaces", err)
+	}
+	return nil
+}
+
+func getallnamespacescpu(ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx *string, namespaces []string, wastetopn *int, excelfilename, sheetname string) error {
+	// 4. 如果都没有值，则针对所有namespace进行查询，查询语句使用默认的模版
+	allnamespaceswasteunitresinfolists, err := QueryAllNamespacesResouce[*ContainerCpuResourceInfo](ctx, clientset, prometheusapi, *clusterctx, namespaces, "cpu")
+	if err != nil {
+		return err
+	}
+	if excelfilename == "" {
+		excelfilename = fmt.Sprintf("%s-%s-%s-all.xlsx", *clusterctx, currcenttime, "cpu")
+	}
+	cpubyunit := GetWasteCpuByUnit(allnamespaceswasteunitresinfolists, *wastetopn, true)
+	err = cpubyunit.WriteExcel(excelfilename, sheetname)
+	if err != nil {
+		return fmt.Errorf("error writing CPU by unit Excel: %w for all namespaces", err)
+	}
+	return nil
+}
+
+func getworkloadmemory(ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx *string, namespace *string, workload *string, wastetopn *int, excelfilename, sheetname string) error {
+	if *namespace == "" {
+		return fmt.Errorf("namespace must be specified when workload is specified")
+	}
+	workloadwasteinfounitlists := make([]UnitResourceInfo[*ContainerMemoryResourceInfo], 0)
+	if strings.Contains(*workload, ",") {
+		workloads := strings.Split(*workload, ",")
+		for _, wl := range workloads {
+			wl = strings.TrimSpace(wl)
+			unitwasteresinfo, err := QueryNamespaceWorkloadResouce[*ContainerMemoryResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, wl, "memory")
+			if err != nil {
+				return err
+			}
+			workloadwasteinfounitlists = append(workloadwasteinfounitlists, unitwasteresinfo)
+
+		}
+	} else {
+		unitwasteresinfo, err := QueryNamespaceWorkloadResouce[*ContainerMemoryResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, *workload, "memory")
+		if err != nil {
+			return err
+		}
+		workloadwasteinfounitlists = append(workloadwasteinfounitlists, unitwasteresinfo)
+	}
+	if excelfilename == "" {
+		excelfilename = fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, "memory", *namespace)
+	}
+	memorybyunit := GetWasteMemoryByUnit(workloadwasteinfounitlists, *wastetopn, false)
+	err := memorybyunit.WriteExcel(excelfilename, sheetname)
+	if err != nil {
+		return fmt.Errorf("error writing Memory by unit Excel: %w for namespace %s and workload %s", err, *namespace, *workload)
+	}
+
+	return nil
+}
+
+func getworkloadcpu(ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx *string, namespace *string, workload *string, wastetopn *int, excelfilename, sheetname string) error {
+	if *namespace == "" {
+		return fmt.Errorf("namespace must be specified when workload is specified")
+	}
+	workloadwasteinfounitlists := make([]UnitResourceInfo[*ContainerCpuResourceInfo], 0)
+	if strings.Contains(*workload, ",") {
+		workloads := strings.Split(*workload, ",")
+		for _, wl := range workloads {
+			wl = strings.TrimSpace(wl)
+			unitwasteresinfo, err := QueryNamespaceWorkloadResouce[*ContainerCpuResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, wl, "cpu")
+			if err != nil {
+				return err
+			}
+			workloadwasteinfounitlists = append(workloadwasteinfounitlists, unitwasteresinfo)
+
+		}
+	} else {
+		unitwasteresinfo, err := QueryNamespaceWorkloadResouce[*ContainerCpuResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, *workload, "cpu")
+		if err != nil {
+			return err
+		}
+		workloadwasteinfounitlists = append(workloadwasteinfounitlists, unitwasteresinfo)
+	}
+	if excelfilename == "" {
+		excelfilename = fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, "cpu", *namespace)
+	}
+	cpubyunit := GetWasteCpuByUnit(workloadwasteinfounitlists, *wastetopn, false)
+	err := cpubyunit.WriteExcel(excelfilename, sheetname)
+	if err != nil {
+		return fmt.Errorf("error writing Memory by unit Excel: %w for namespace %s and workload %s", err, *namespace, *workload)
+	}
+
+	return nil
+}
+
+func getnamespacememory(ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx *string, namespace *string, wastetopn *int, excelfilename, sheetname string) error {
+	wasteresinfounitlists, err := QueryNamespaceResouce[*ContainerMemoryResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, "memory")
+	if err != nil {
+		return err
+	}
+	if excelfilename == "" {
+		excelfilename = fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, "memory", *namespace)
+	}
+	memorybyunit := GetWasteMemoryByUnit(wasteresinfounitlists, *wastetopn, false)
+	err = memorybyunit.WriteExcel(excelfilename, sheetname)
+	if err != nil {
+		return fmt.Errorf("error writing Memory by unit Excel: %w for namespace %s", err, *namespace)
+	}
+	return nil
+}
+
+func getnamespacecpu(ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx *string, namespace *string, wastetopn *int, excelfilename, sheetname string) error {
+	wasteresinfounitlists, err := QueryNamespaceResouce[*ContainerCpuResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *namespace, "cpu")
+	if err != nil {
+		return err
+	}
+	if excelfilename == "" {
+		excelfilename = fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, "cpu", *namespace)
+	}
+	cpubyunit := GetWasteCpuByUnit(wasteresinfounitlists, *wastetopn, false)
+	err = cpubyunit.WriteExcel(excelfilename, sheetname)
+	if err != nil {
+		return fmt.Errorf("error writing CPU by unit Excel: %w for namespace %s", err, *namespace)
+	}
+	return nil
+}
+
+func getqueryfilecpu(ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx *string, queryfile *string, wastetopn *int, excelfilename, sheetname string) error {
+
+	// 针对不同输入参数，获取不同的unitresourceinfolist
+	// 1. 如果namespace,workload和queryfile都有值，则针对特定的namespace和workload进行查询，查询语句从queryfile中获取
+	wasteresinfounitlists, err := GetSuggestResourceByFile[*ContainerCpuResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *queryfile, "cpu")
+	if err != nil {
+		return err
+	}
+	if excelfilename == "" {
+		excelfilename = fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, "cpu", filepath.Base(*queryfile))
+	}
+	cpubyunit := GetWasteCpuByUnit(wasteresinfounitlists, *wastetopn, false)
+	err = cpubyunit.WriteExcel(excelfilename, sheetname)
+	if err != nil {
+		return fmt.Errorf("error writing CPU by unit Excel: %w", err)
+	}
+
+	return nil
+}
+func getqueryfilememory(ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx *string, queryfile *string, wastetopn *int, excelfilename, sheetname string) error {
+	// 针对不同输入参数，获取不同的unitresourceinfolist
+	// 1. 如果namespace,workload和queryfile都有值，则针对特定的namespace和workload进行查询，查询语句从queryfile中获取
+	wasteresinfounitlists, err := GetSuggestResourceByFile[*ContainerMemoryResourceInfo](ctx, clientset, prometheusapi, *clusterctx, *queryfile, "memory")
+	if err != nil {
+		return err
+	}
+	if excelfilename == "" {
+		excelfilename = fmt.Sprintf("%s-%s-%s-%s.xlsx", *clusterctx, currcenttime, "memory", filepath.Base(*queryfile))
+	}
+	memorybyunit := GetWasteMemoryByUnit(wasteresinfounitlists, *wastetopn, false)
+	err = memorybyunit.WriteExcel(excelfilename, sheetname)
+	if err != nil {
+		return fmt.Errorf("error writing CPU by unit Excel: %w", err)
+	}
+
+	return nil
 }
 
 func QueryAllNamespacesResouce[T ResourceInfo](ctx context.Context, clientset *kubernetes.Clientset, prometheusapi prometheusv1.API, clusterctx string, namespaces []string, resourcetype string) ([]UnitResourceInfo[T], error) {

@@ -9,3 +9,6 @@
 如果包含了modulename,则只计算modulename对应的资源
 如果包含了namespace,则只计算namespace对应的资源
 否则计算整个集群的资源
+
+应该支持cpu,memory同时计算
+如果cpumemory同时包含，结果应该写在同一文件的不同sheet中

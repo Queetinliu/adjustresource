@@ -111,7 +111,7 @@ func GetSuggestedCpuLimit(unitcpuinfo UnitCpuResourceInfo) map[string]int64 {
 	return suggestedcpulimitmap
 }
 
-func GetWasteCpuByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], byunitfilename string, wastetopn int, filtered bool) CpuByUnit {
+func GetWasteCpuByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], wastetopn int, filtered bool) CpuByUnit {
 	wastecpuinfounitlistsTyped := make([]UnitResourceInfo[*ContainerCpuResourceInfo], len(wasteresinfounitlists))
 	for i, wasteunitresinfo := range wasteresinfounitlists {
 		wasteunitcpuinfo := &UnitResourceInfo[*ContainerCpuResourceInfo]{
@@ -150,21 +150,21 @@ func GetWasteCpuByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[
 	if filtered {
 		return CpuByUnit{
 			ResourceByUnit: ResourceByUnit[*ContainerCpuResourceInfo]{ // Use ResourceByUnit directly
-				Filename:         byunitfilename,
+				//Filename:         byunitfilename,
 				ResourceInfoList: wastecpuinfounitlistsTyped[:wastetopn],
 			},
 		}
 	} else {
 		return CpuByUnit{
 			ResourceByUnit: ResourceByUnit[*ContainerCpuResourceInfo]{ // Use ResourceByUnit directly
-				Filename:         byunitfilename,
+				//Filename:         byunitfilename,
 				ResourceInfoList: wastecpuinfounitlistsTyped,
 			},
 		}
 	}
 }
 
-func GetWasteMemoryByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], byunitfilename string, wastetopn int, filtered bool) MemoryByUnit {
+func GetWasteMemoryByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], wastetopn int, filtered bool) MemoryByUnit {
 	wastememoryinfounitlistsTyped := make([]UnitResourceInfo[*ContainerMemoryResourceInfo], len(wasteresinfounitlists))
 	for i, wasteunitresinfo := range wasteresinfounitlists {
 		wasteunitmemoryinfo := &UnitResourceInfo[*ContainerMemoryResourceInfo]{
@@ -204,14 +204,14 @@ func GetWasteMemoryByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceIn
 	if filtered {
 		return MemoryByUnit{
 			ResourceByUnit: ResourceByUnit[*ContainerMemoryResourceInfo]{
-				Filename:         byunitfilename,
+				//Filename:         byunitfilename,
 				ResourceInfoList: wastememoryinfounitlistsTyped[:wastetopn],
 			},
 		}
 	} else {
 		return MemoryByUnit{
 			ResourceByUnit: ResourceByUnit[*ContainerMemoryResourceInfo]{
-				Filename:         byunitfilename,
+				//Filename:         byunitfilename,
 				ResourceInfoList: wastememoryinfounitlistsTyped,
 			},
 		}

@@ -121,7 +121,7 @@ type GetMaxUsage[T ResourceInfo] interface {
 }
 
 type ResourceByNameSpace[T ResourceInfo] struct {
-	Filename         string
+	//Filename         string
 	ResourceInfoList []NamespaceResourceInfo[T]
 }
 
@@ -134,7 +134,7 @@ type MemoryByNameSpace struct {
 }
 
 type ResourceByUnit[T ResourceInfo] struct {
-	Filename         string
+	//Filename         string
 	ResourceInfoList []UnitResourceInfo[T]
 }
 
