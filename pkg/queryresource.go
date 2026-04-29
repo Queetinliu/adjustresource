@@ -58,19 +58,6 @@ func (podcpuquery *PodCpuQuery) GetPodResourceInfo(clusterctx string, pod corev1
 	return podcpuquery.PodResourceQuery.GetPodResourceInfo(clusterctx, pod, namespace, v1api, ctx, runningdays)
 }
 
-/*
-// NewPodCpuQuery creates a new PodCpuQuery.
-func NewPodCpuQuery() *PodCpuQuery {
-	return &PodCpuQuery{
-		PodResourceQuery: PodResourceQuery[*ContainerCpuResourceInfo]{
-			QueryTemplate: "container_cpu_usage_seconds_total{container='%s',pod='%s', container!='POD',image!='',namespace='%s'}",
-			IsRate:        true,
-			ResourceType:  "cpu", // Set ResourceType to "cpu"
-		},
-	}
-}
-*/
-
 func PodCpuQueryNew() *PodCpuQuery {
 	return &PodCpuQuery{
 		PodResourceQuery: PodResourceQuery[*ContainerCpuResourceInfo]{
@@ -84,19 +71,6 @@ func PodCpuQueryNew() *PodCpuQuery {
 func (podmemquery *PodMemoryQuery) GetPodResourceInfo(clusterctx string, pod corev1.Pod, namespace string, v1api prometheusv1.API, ctx context.Context, runningdays int) (PodResourceInfo[*ContainerMemoryResourceInfo], error) {
 	return podmemquery.PodResourceQuery.GetPodResourceInfo(clusterctx, pod, namespace, v1api, ctx, runningdays)
 }
-
-/*
-// NewPodMemoryQuery creates a new PodMemoryQuery.
-func NewPodMemoryQuery() *PodMemoryQuery {
-	return &PodMemoryQuery{
-		PodResourceQuery: PodResourceQuery[*ContainerMemoryResourceInfo]{
-			QueryTemplate: "container_memory_working_set_bytes{container='%s',pod='%s', container!='POD',image!='',namespace='%s'}",
-			IsRate:        false,
-			ResourceType:  "memory", // Set ResourceType to "memory"
-		},
-	}
-}
-*/
 
 func PodMemoryQueryNew() *PodMemoryQuery {
 	return &PodMemoryQuery{

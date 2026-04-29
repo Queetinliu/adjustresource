@@ -111,132 +111,150 @@ func GetSuggestedCpuLimit(unitcpuinfo UnitCpuResourceInfo) map[string]int64 {
 	return suggestedcpulimitmap
 }
 
-func GetWasteCpuByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], wastetopn int, filtered bool) CpuByUnit {
-	wastecpuinfounitlistsTyped := make([]UnitResourceInfo[*ContainerCpuResourceInfo], len(wasteresinfounitlists))
-	for i, wasteunitresinfo := range wasteresinfounitlists {
-		wasteunitcpuinfo := &UnitResourceInfo[*ContainerCpuResourceInfo]{
-			WorkLoad: WorkLoad{
-				Name:      wasteunitresinfo.Name,
-				Type:      wasteunitresinfo.Type,
-				Namespace: wasteunitresinfo.Namespace,
-			},
-			ContainerMaxResourceUsage: wasteunitresinfo.ContainerMaxResourceUsage,
-			Wasted:                    wasteunitresinfo.Wasted,
-		}
-		podcpuinfomap := make(map[string]PodResourceInfo[*ContainerCpuResourceInfo])
-		podcpuinfo := PodResourceInfo[*ContainerCpuResourceInfo]{}
-		for podname, podresinfo := range wasteunitresinfo.PodResourceInfoLists {
-			containercpuinfomap := make(map[string]*ContainerCpuResourceInfo)
-			for containername, containerresinfo := range podresinfo.ContainerInfoLists {
-				containercpuinfo := &ContainerCpuResourceInfo{
-					ContainerResourceInfo: ContainerResourceInfo[*ContainerCpuResourceInfo]{
-						Request: containerresinfo.GetRequest(),
-						Limit:   containerresinfo.GetLimit(),
-						Usage:   containerresinfo.GetUsage(),
-					},
-				}
-				containercpuinfomap[containername] = containercpuinfo
+// func GetWasteCpuByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], wastetopn int, filtered bool) CpuByUnit {
+// 	wastecpuinfounitlistsTyped := make([]UnitResourceInfo[*ContainerCpuResourceInfo], len(wasteresinfounitlists))
+// 	for i, wasteunitresinfo := range wasteresinfounitlists {
+// 		wasteunitcpuinfo := &UnitResourceInfo[*ContainerCpuResourceInfo]{
+// 			WorkLoad: WorkLoad{
+// 				Name:      wasteunitresinfo.Name,
+// 				Type:      wasteunitresinfo.Type,
+// 				Namespace: wasteunitresinfo.Namespace,
+// 			},
+// 			ContainerMaxResourceUsage: wasteunitresinfo.ContainerMaxResourceUsage,
+// 			Wasted:                    wasteunitresinfo.Wasted,
+// 		}
+// 		podcpuinfomap := make(map[string]PodResourceInfo[*ContainerCpuResourceInfo])
+// 		podcpuinfo := PodResourceInfo[*ContainerCpuResourceInfo]{}
+// 		for podname, podresinfo := range wasteunitresinfo.PodResourceInfoLists {
+// 			containercpuinfomap := make(map[string]*ContainerCpuResourceInfo)
+// 			for containername, containerresinfo := range podresinfo.ContainerInfoLists {
+// 				containercpuinfo := &ContainerCpuResourceInfo{
+// 					ContainerResourceInfo: ContainerResourceInfo[*ContainerCpuResourceInfo]{
+// 						Request: containerresinfo.GetRequest(),
+// 						Limit:   containerresinfo.GetLimit(),
+// 						Usage:   containerresinfo.GetUsage(),
+// 					},
+// 				}
+// 				containercpuinfomap[containername] = containercpuinfo
 
-			}
-			podcpuinfo.ContainerInfoLists = containercpuinfomap
-			podcpuinfomap[podname] = podcpuinfo
-		}
-		wasteunitcpuinfo.PodResourceInfoLists = podcpuinfomap
-		wastecpuinfounitlistsTyped[i] = *wasteunitcpuinfo
-	}
-	sort.Slice(wastecpuinfounitlistsTyped, func(i, j int) bool {
-		return wastecpuinfounitlistsTyped[i].Wasted > wastecpuinfounitlistsTyped[j].Wasted
+// 			}
+// 			podcpuinfo.ContainerInfoLists = containercpuinfomap
+// 			podcpuinfomap[podname] = podcpuinfo
+// 		}
+// 		wasteunitcpuinfo.PodResourceInfoLists = podcpuinfomap
+// 		wastecpuinfounitlistsTyped[i] = *wasteunitcpuinfo
+// 	}
+// 	sort.Slice(wastecpuinfounitlistsTyped, func(i, j int) bool {
+// 		return wastecpuinfounitlistsTyped[i].Wasted > wastecpuinfounitlistsTyped[j].Wasted
+// 	})
+// 	if filtered {
+// 		return CpuByUnit{
+// 			ResourceByUnit: ResourceByUnit[*ContainerCpuResourceInfo]{ // Use ResourceByUnit directly
+// 				//Filename:         byunitfilename,
+// 				ResourceInfoList: wastecpuinfounitlistsTyped[:wastetopn],
+// 			},
+// 		}
+// 	} else {
+// 		return CpuByUnit{
+// 			ResourceByUnit: ResourceByUnit[*ContainerCpuResourceInfo]{ // Use ResourceByUnit directly
+// 				//Filename:         byunitfilename,
+// 				ResourceInfoList: wastecpuinfounitlistsTyped,
+// 			},
+// 		}
+// 	}
+// }
+
+// func GetWasteMemoryByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], wastetopn int, filtered bool) MemoryByUnit {
+// 	wastememoryinfounitlistsTyped := make([]UnitResourceInfo[*ContainerMemoryResourceInfo], len(wasteresinfounitlists))
+// 	for i, wasteunitresinfo := range wasteresinfounitlists {
+// 		wasteunitmemoryinfo := &UnitResourceInfo[*ContainerMemoryResourceInfo]{
+// 			WorkLoad: WorkLoad{
+// 				Name:      wasteunitresinfo.Name,
+// 				Type:      wasteunitresinfo.Type,
+// 				Namespace: wasteunitresinfo.Namespace,
+// 			},
+// 			ContainerMaxResourceUsage: wasteunitresinfo.ContainerMaxResourceUsage,
+// 			Wasted:                    wasteunitresinfo.Wasted,
+// 		}
+// 		podmemoryinfomap := make(map[string]PodResourceInfo[*ContainerMemoryResourceInfo])
+// 		podmemoryinfo := PodResourceInfo[*ContainerMemoryResourceInfo]{}
+// 		for podname, podresinfo := range wasteunitresinfo.PodResourceInfoLists {
+// 			containermemoryinfomap := make(map[string]*ContainerMemoryResourceInfo)
+// 			for containername, containerresinfo := range podresinfo.ContainerInfoLists {
+// 				containermemoryinfo := &ContainerMemoryResourceInfo{
+// 					ContainerResourceInfo: ContainerResourceInfo[*ContainerMemoryResourceInfo]{
+// 						Request: containerresinfo.GetRequest(),
+// 						Limit:   containerresinfo.GetLimit(),
+// 						Usage:   containerresinfo.GetUsage(),
+// 					},
+// 				}
+// 				containermemoryinfomap[containername] = containermemoryinfo
+
+// 			}
+// 			podmemoryinfo.ContainerInfoLists = containermemoryinfomap
+// 			podmemoryinfomap[podname] = podmemoryinfo
+// 		}
+// 		wasteunitmemoryinfo.PodResourceInfoLists = podmemoryinfomap
+// 		wastememoryinfounitlistsTyped[i] = *wasteunitmemoryinfo
+// 	}
+
+// 	sort.Slice(wastememoryinfounitlistsTyped, func(i, j int) bool {
+// 		return wastememoryinfounitlistsTyped[i].Wasted > wastememoryinfounitlistsTyped[j].Wasted
+// 	})
+// 	if filtered {
+// 		return MemoryByUnit{
+// 			ResourceByUnit: ResourceByUnit[*ContainerMemoryResourceInfo]{
+// 				//Filename:         byunitfilename,
+// 				ResourceInfoList: wastememoryinfounitlistsTyped[:wastetopn],
+// 			},
+// 		}
+// 	} else {
+// 		return MemoryByUnit{
+// 			ResourceByUnit: ResourceByUnit[*ContainerMemoryResourceInfo]{
+// 				//Filename:         byunitfilename,
+// 				ResourceInfoList: wastememoryinfounitlistsTyped,
+// 			},
+// 		}
+// 	}
+
+// }
+
+func SortByUnitResourceWaste[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], filtered bool, wastetopn int) []UnitResourceInfo[T] {
+	sort.Slice(wasteresinfounitlists, func(i, j int) bool {
+		return wasteresinfounitlists[i].Wasted > wasteresinfounitlists[j].Wasted
 	})
 	if filtered {
-		return CpuByUnit{
-			ResourceByUnit: ResourceByUnit[*ContainerCpuResourceInfo]{ // Use ResourceByUnit directly
-				//Filename:         byunitfilename,
-				ResourceInfoList: wastecpuinfounitlistsTyped[:wastetopn],
-			},
-		}
+		return wasteresinfounitlists[:wastetopn]
 	} else {
-		return CpuByUnit{
-			ResourceByUnit: ResourceByUnit[*ContainerCpuResourceInfo]{ // Use ResourceByUnit directly
-				//Filename:         byunitfilename,
-				ResourceInfoList: wastecpuinfounitlistsTyped,
-			},
-		}
+		return wasteresinfounitlists
 	}
 }
 
-func GetWasteMemoryByUnit[T ResourceInfo](wasteresinfounitlists []UnitResourceInfo[T], wastetopn int, filtered bool) MemoryByUnit {
-	wastememoryinfounitlistsTyped := make([]UnitResourceInfo[*ContainerMemoryResourceInfo], len(wasteresinfounitlists))
-	for i, wasteunitresinfo := range wasteresinfounitlists {
-		wasteunitmemoryinfo := &UnitResourceInfo[*ContainerMemoryResourceInfo]{
-			WorkLoad: WorkLoad{
-				Name:      wasteunitresinfo.Name,
-				Type:      wasteunitresinfo.Type,
-				Namespace: wasteunitresinfo.Namespace,
-			},
-			ContainerMaxResourceUsage: wasteunitresinfo.ContainerMaxResourceUsage,
-			Wasted:                    wasteunitresinfo.Wasted,
-		}
-		podmemoryinfomap := make(map[string]PodResourceInfo[*ContainerMemoryResourceInfo])
-		podmemoryinfo := PodResourceInfo[*ContainerMemoryResourceInfo]{}
-		for podname, podresinfo := range wasteunitresinfo.PodResourceInfoLists {
-			containermemoryinfomap := make(map[string]*ContainerMemoryResourceInfo)
-			for containername, containerresinfo := range podresinfo.ContainerInfoLists {
-				containermemoryinfo := &ContainerMemoryResourceInfo{
-					ContainerResourceInfo: ContainerResourceInfo[*ContainerMemoryResourceInfo]{
-						Request: containerresinfo.GetRequest(),
-						Limit:   containerresinfo.GetLimit(),
-						Usage:   containerresinfo.GetUsage(),
-					},
-				}
-				containermemoryinfomap[containername] = containermemoryinfo
-
-			}
-			podmemoryinfo.ContainerInfoLists = containermemoryinfomap
-			podmemoryinfomap[podname] = podmemoryinfo
-		}
-		wasteunitmemoryinfo.PodResourceInfoLists = podmemoryinfomap
-		wastememoryinfounitlistsTyped[i] = *wasteunitmemoryinfo
-	}
-
-	sort.Slice(wastememoryinfounitlistsTyped, func(i, j int) bool {
-		return wastememoryinfounitlistsTyped[i].Wasted > wastememoryinfounitlistsTyped[j].Wasted
-	})
-	if filtered {
-		return MemoryByUnit{
-			ResourceByUnit: ResourceByUnit[*ContainerMemoryResourceInfo]{
-				//Filename:         byunitfilename,
-				ResourceInfoList: wastememoryinfounitlistsTyped[:wastetopn],
-			},
-		}
-	} else {
-		return MemoryByUnit{
-			ResourceByUnit: ResourceByUnit[*ContainerMemoryResourceInfo]{
-				//Filename:         byunitfilename,
-				ResourceInfoList: wastememoryinfounitlistsTyped,
-			},
-		}
-	}
-
-}
-
-func GenerateCpuWastedAndSuggestedValues[T ResourceInfo](unitres UnitResourceInfo[T], podResInfo PodResourceInfo[*ContainerCpuResourceInfo], podname string) (map[string]string, map[string]string, string, error) {
+func GenerateCpuWastedAndSuggestedValues[T ResourceInfo](unitres UnitResourceInfo[T]) (map[string]string, map[string]string, string, error) {
 	suggestedresrequestmap := GetHumanReadableCpuRequest(GetSuggestedResourceRequest(unitres))
 	suggestreslimitmap := make(map[string]string)
 	newPodCpuResourceInfoMap := make(map[string]PodResourceInfo[*ContainerCpuResourceInfo])
 	var unitwasted string
 
-	// Create a new ContainerInfoLists map with the correct type
-	newContainerInfoLists := make(map[string]*ContainerCpuResourceInfo)
-	for containerName, containerInfo := range podResInfo.ContainerInfoLists {
-		// Perform the type assertion
-		if cpuInfo, ok := any(containerInfo).(*ContainerCpuResourceInfo); ok {
-			newContainerInfoLists[containerName] = cpuInfo
-		} else {
-			return suggestedresrequestmap, nil, "", fmt.Errorf("unexpected type: %T, expected *ContainerCpuResourceInfo", containerInfo)
+	// convert unitres to UnitCpuResourceInfo
+	//unitCpuRes := UnitCpuResourceInfo{UnitResourceInfo: unitres}
+	for podname, podresinfo := range unitres.PodResourceInfoLists {
+
+		// Create a new ContainerInfoLists map with the correct type
+
+		newContainerInfoLists := make(map[string]*ContainerCpuResourceInfo)
+		for containerName, containerInfo := range podresinfo.ContainerInfoLists {
+			// Perform the type assertion
+			if cpuInfo, ok := any(containerInfo).(*ContainerCpuResourceInfo); ok {
+				newContainerInfoLists[containerName] = cpuInfo
+			} else {
+				return suggestedresrequestmap, nil, "", fmt.Errorf("unexpected type: %T, expected *ContainerCpuResourceInfo", containerInfo)
+			}
+
+			// Create a new PodResourceInfo with the correctly typed ContainerInfoLists
+			newPodCpuResourceInfoMap[podname] = PodResourceInfo[*ContainerCpuResourceInfo]{ContainerInfoLists: newContainerInfoLists}
 		}
 	}
-	// Create a new PodResourceInfo with the correctly typed ContainerInfoLists
-	newPodCpuResourceInfoMap[podname] = PodResourceInfo[*ContainerCpuResourceInfo]{ContainerInfoLists: newContainerInfoLists}
 
 	// Create a new UnitResourceInfo with the correctly typed PodResourceInfoLists
 	unitRes := UnitCpuResourceInfo{UnitResourceInfo: UnitResourceInfo[*ContainerCpuResourceInfo]{PodResourceInfoLists: newPodCpuResourceInfoMap, ContainerMaxResourceUsage: unitres.ContainerMaxResourceUsage}}
@@ -250,22 +268,21 @@ func GenerateCpuWastedAndSuggestedValues[T ResourceInfo](unitres UnitResourceInf
 
 }
 
-func GenerateMemoryWastedAndSuggestedValues[T ResourceInfo](unitres UnitResourceInfo[T], podResInfo PodResourceInfo[*ContainerMemoryResourceInfo], podname string) (map[string]string, map[string]string, string, error) {
-	//suggestedresrequestmap := GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitres))
+func GenerateMemoryWastedAndSuggestedValues[T ResourceInfo](unitres UnitResourceInfo[T]) (map[string]string, map[string]string, string, error) {
 
 	unitwasted := ByteCountIEC(int64(CalcuateWasteByUnit(unitres.PodResourceInfoLists)))
 	suggestedresrequestmap := GetHumanReadableMemoryRequest(GetSuggestedResourceRequest(unitres))
 
 	suggestreslimitmap := suggestedresrequestmap
 	// Create a new ContainerInfoLists map with the correct type
-	newContainerInfoLists := make(map[string]*ContainerMemoryResourceInfo)
-	for containerName, containerInfo := range podResInfo.ContainerInfoLists {
-		// Perform the type assertion
-		if memInfo, ok := any(containerInfo).(*ContainerMemoryResourceInfo); ok {
-			newContainerInfoLists[containerName] = memInfo
-		} else {
-			return suggestedresrequestmap, nil, "", fmt.Errorf("unexpected type: %T, expected *ContainerMemoryResourceInfo", containerInfo)
-		}
-	}
+	// newContainerInfoLists := make(map[string]*ContainerMemoryResourceInfo)
+	// for containerName, containerInfo := range podResInfo.ContainerInfoLists {
+	// 	// Perform the type assertion
+	// 	if memInfo, ok := any(containerInfo).(*ContainerMemoryResourceInfo); ok {
+	// 		newContainerInfoLists[containerName] = memInfo
+	// 	} else {
+	// 		return suggestedresrequestmap, nil, "", fmt.Errorf("unexpected type: %T, expected *ContainerMemoryResourceInfo", containerInfo)
+	// 	}
+	// }
 	return suggestedresrequestmap, suggestreslimitmap, unitwasted, nil
 }

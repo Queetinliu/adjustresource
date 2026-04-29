@@ -12,3 +12,8 @@
 
 应该支持cpu,memory同时计算
 如果cpumemory同时包含，结果应该写在同一文件的不同sheet中
+
+ 单个负载cpu 内存  both
+ 多个负载cpu 内存  both
+ 指定namespace cpu 内存 both
+ 所有 cpu 内存 both
