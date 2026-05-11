@@ -237,161 +237,14 @@ func WriteExcel[T ResourceInfo](filename, sheetname string, unitlists []UnitReso
 	return nil
 }
 
-// func (cpuunit *CpuByUnit) WriteExcel(filename, sheetname string) error {
-// 	return cpuunit.ResourceByUnit.WriteExcel(filename, sheetname)
-// }
-// func (memunit *MemoryByUnit) WriteExcel(filename, sheetname string) error {
-// 	return memunit.ResourceByUnit.WriteExcel(filename, sheetname)
-// }
+
 
 type CellValue struct {
 	Cell  string
 	Value interface{}
 }
 
-// var (
-//     sharedHeaders = []CellValue{
-// 		{Cell: "A1", Value: "ID"},
-// 		{Cell: "B1", Value: "NameSpace"},
-// 		{Cell: "C1", Value: "Name"},
-// 		{Cell: "D1", Value: "ContainerName"},
-// 	}
 
-// 	cpuheaders = []CellValue{
-// 		{
-// 			Cell:  "A1",
-// 			Value: "ID",
-// 		},
-// 		{
-// 			Cell:  "B1",
-// 			Value: "NameSpace",
-// 		},
-// 		{
-// 			Cell:  "C1",
-// 			Value: "Name",
-// 		},
-// 		{
-// 			Cell:  "D1",
-// 			Value: "ContainerName",
-// 		},
-// 		{
-// 			Cell:  "E1",
-// 			Value: "CurrentCpuReq",
-// 		},
-// 		{
-// 			Cell:  "F1",
-// 			Value: "SuggestedCpuReq",
-// 		},
-// 		{
-// 			Cell:  "G1",
-// 			Value: "CurrentCpuLimit",
-// 		},
-// 		{
-// 			Cell:  "H1",
-// 			Value: "SuggestedCpuLimit",
-// 		},
-// 		{
-// 			Cell:  "I1",
-// 			Value: "WastedCpu",
-// 		},
-// 	}
-// 	memoryheaders = []CellValue{
-// 		{
-// 			Cell:  "A1",
-// 			Value: "ID",
-// 		},
-// 		{
-// 			Cell:  "B1",
-// 			Value: "NameSpace",
-// 		},
-// 		{
-// 			Cell:  "C1",
-// 			Value: "Name",
-// 		},
-// 		{
-// 			Cell:  "D1",
-// 			Value: "ContainerName",
-// 		},
-// 		{
-// 			Cell:  "E1",
-// 			Value: "CurrentMemReq",
-// 		},
-// 		{
-// 			Cell:  "F1",
-// 			Value: "SuggestedMemReq",
-// 		},
-// 		{
-// 			Cell:  "G1",
-// 			Value: "CurrentMemLimit",
-// 		},
-// 		{
-// 			Cell:  "H1",
-// 			Value: "SuggestedMemLimit",
-// 		},
-// 		{
-// 			Cell:  "I1",
-// 			Value: "WastedMemory",
-// 		},
-// 	}
-// 	bothheaders = []CellValue{
-// 		{
-// 			Cell:  "A1",
-// 			Value: "ID",
-// 		},
-// 		{
-// 			Cell:  "B1",
-// 			Value: "NameSpace",
-// 		},
-// 		{
-// 			Cell:  "C1",
-// 			Value: "Name",
-// 		},
-// 		{
-// 			Cell:  "D1",
-// 			Value: "ContainerName",
-// 		},
-// 		{
-// 			Cell:  "E1",
-// 			Value: "CurrentCpuReq",
-// 		},
-// 		{
-// 			Cell:  "F1",
-// 			Value: "SuggestedCpuReq",
-// 		},
-// 		{
-// 			Cell:  "G1",
-// 			Value: "CurrentCpuLimit",
-// 		},
-// 		{
-// 			Cell:  "H1",
-// 			Value: "SuggestedCpuLimit",
-// 		},
-// 		{
-// 			Cell:  "I1",
-// 			Value: "WastedCpu",
-// 		},
-// 		{
-// 			Cell:  "J1",
-// 			Value: "CurrentMemReq",
-// 		},
-// 		{
-// 			Cell:  "K1",
-// 			Value: "SuggestedMemReq",
-// 		},
-// 		{
-// 			Cell:  "L1",
-// 			Value: "CurrentMemLimit",
-// 		},
-// 		{
-// 			Cell:  "M1",
-// 			Value: "SuggestedMemLimit",
-// 		},
-// 		{
-// 			Cell:  "N1",
-// 			Value: "WastedMemory",
-// 		},
-// 	}
-// )
 
 func generateheaders(prefix []map[string]string, fields []string) []map[string]string {
 	var lastheader string
@@ -637,6 +490,7 @@ func CombineCpuAndMemoryUnitResourceInfo(memoryunitreslist []UnitResourceInfo[*C
 
 							}
 							//break
+							cpuUnit = cpuunit
 						}
 
 					}
@@ -832,6 +686,7 @@ func CombineCpuAndMemoryUnitResourceInfo(memoryunitreslist []UnitResourceInfo[*C
 								break
 
 							}
+						memoryUnit = memunit
 
 							//break
 						}
