@@ -25,12 +25,12 @@ import (
 
 // 定义各个prometheus的url地址
 const (
-	dce4vm_prometheus_url   = "http://30.1.64.244:30072"
+	dce4vm_prometheus_url   = "http://10.1.64.244:30072"
 	dce4qc_prometheus_url   = "http://10.1.77.249:30072"
 	dce4prod_prometheus_url = "http://10.2.67.244:30072"
-	dce4dr_prometheus_url   = "http://30.2.67.244:30072"
-	tcs_prometheus_url      = "infrastore.yunapi3.tcs.tcstest.z-bank.com"
-	tcs_prod_prometheus_url = "infrastore.yunapi3.tcsprod.z-bank.com"
+	dce4dr_prometheus_url   = "http://10.2.67.244:30072"
+	tcs_prometheus_url      = "testa.com"
+	tcs_prod_prometheus_url = "testb.com"
 
 	//WasteUnitTopN = 9
 )
